@@ -1,0 +1,121 @@
+import { Plus, Trash2 } from "lucide-react";
+import type { ExtractedLineItem } from "../../types/invoice";
+
+interface LineItemsTableProps {
+  items: ExtractedLineItem[];
+  onChange: (items: ExtractedLineItem[]) => void;
+}
+
+function toNumberOrNull(raw: string): number | null {
+  if (raw.trim() === "") return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function LineItemsTable({ items, onChange }: LineItemsTableProps) {
+  const updateRow = (index: number, patch: Partial<ExtractedLineItem>) => {
+    const next = items.map((item, idx) => (idx === index ? { ...item, ...patch } : item));
+    onChange(next);
+  };
+
+  const addRow = () => {
+    onChange([
+      ...items,
+      { description: "", quantity: 1, unit_price: 0, tax_rate: null, line_total: 0, confidence: 1 },
+    ]);
+  };
+
+  const removeRow = (index: number) => {
+    onChange(items.filter((_, idx) => idx !== index));
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Line Items ({items.length})
+        </h3>
+        <button
+          type="button"
+          onClick={addRow}
+          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Line
+        </button>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
+          No line items extracted. Click "Add Line" to enter line items manually.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <thead className="bg-slate-50 text-left font-semibold text-slate-500">
+              <tr>
+                <th className="px-2.5 py-2">Description</th>
+                <th className="w-20 px-2 py-2 text-right">Qty</th>
+                <th className="w-24 px-2 py-2 text-right">Unit Price</th>
+                <th className="w-24 px-2 py-2 text-right">Line Total</th>
+                <th className="w-10 px-2 py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 bg-white">
+              {items.map((item, idx) => (
+                <tr key={idx}>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="text"
+                      value={item.description ?? ""}
+                      onChange={(e) => updateRow(idx, { description: e.target.value })}
+                      placeholder="Item description"
+                      className="w-full rounded border border-slate-200 px-2 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="number"
+                      step="any"
+                      value={item.quantity ?? ""}
+                      onChange={(e) => updateRow(idx, { quantity: toNumberOrNull(e.target.value) })}
+                      className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={item.unit_price ?? ""}
+                      onChange={(e) => updateRow(idx, { unit_price: toNumberOrNull(e.target.value) })}
+                      className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={item.line_total ?? ""}
+                      onChange={(e) => updateRow(idx, { line_total: toNumberOrNull(e.target.value) })}
+                      className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <button
+                      type="button"
+                      onClick={() => removeRow(idx)}
+                      title="Remove line item"
+                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
