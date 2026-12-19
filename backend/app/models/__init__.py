@@ -2,6 +2,7 @@
 
 from app.models.invoice import (
     AuditEvent,
+    CurrencySource,
     DuplicateCheckResult,
     ExtractedField,
     ExtractedInvoiceData,
@@ -16,6 +17,7 @@ from app.models.invoice import (
 
 __all__ = [
     "AuditEvent",
+    "CurrencySource",
     "DuplicateCheckResult",
     "ExtractedField",
     "ExtractedInvoiceData",

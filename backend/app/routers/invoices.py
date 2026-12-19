@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from app.database import get_db_connection
 from app.models.invoice import (
     AuditEvent,
+    CurrencySource,
     DuplicateStatus,
     ExtractedInvoiceData,
     ExtractedLineItem,
@@ -51,8 +52,8 @@ def _replace_line_items(
             """
             INSERT INTO invoice_line_items (
                 invoice_id, line_order, description, quantity, unit_price,
-                tax_rate, line_total, calculated_line_total, confidence
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                tax_rate, line_total, calculated_line_total, currency, confidence
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 invoice_id,
@@ -63,6 +64,7 @@ def _replace_line_items(
                 item.tax_rate,
                 item.line_total,
                 calc_line,
+                item.currency.upper() if item.currency else None,
                 item.confidence,
             ),
         )
@@ -70,6 +72,12 @@ def _replace_line_items(
 
 def _row_to_summary(row: sqlite3.Row) -> InvoiceSummary:
     flags = [ReviewFlag.model_validate(item) for item in json.loads(row["review_flags_json"] or "[]")]
+    raw_source = row["currency_source"] if "currency_source" in row.keys() else "unknown"
+    try:
+        currency_source = CurrencySource(raw_source or "unknown")
+    except ValueError:
+        currency_source = CurrencySource.UNKNOWN
+
     return InvoiceSummary(
         id=row["id"],
         original_filename=row["original_filename"],
@@ -82,7 +90,9 @@ def _row_to_summary(row: sqlite3.Row) -> InvoiceSummary:
         invoice_number=row["invoice_number"],
         invoice_date=row["invoice_date"],
         due_date=row["due_date"],
-        currency=row["currency"] or "INR",
+        currency=row["currency"],
+        currency_symbol=row["currency_symbol"] if "currency_symbol" in row.keys() else None,
+        currency_source=currency_source,
         total_amount=row["total_amount"],
         math_verified=bool(row["math_verified"]),
         duplicate_status=DuplicateStatus(row["duplicate_status"]),
@@ -107,6 +117,7 @@ def _fetch_invoice_detail(conn: sqlite3.Connection, invoice_id: str) -> InvoiceD
             unit_price=lr["unit_price"],
             tax_rate=lr["tax_rate"],
             line_total=lr["line_total"],
+            currency=lr["currency"] if "currency" in lr.keys() else None,
             confidence=lr["confidence"] if lr["confidence"] is not None else 0.0,
         )
         for lr in line_rows
@@ -151,7 +162,11 @@ async def upload_invoice(file: UploadFile = File(...)) -> InvoiceDetail:
     now = _utc_now_iso()
     stored_path = get_private_document_path(stored_filename)
 
-    extracted = ExtractedInvoiceData()
+    extracted = ExtractedInvoiceData(
+        currency=None,
+        currency_symbol=None,
+        currency_source=CurrencySource.UNKNOWN,
+    )
     extraction_error: str | None = None
     invoice_status = InvoiceStatus.UPLOADED
 
@@ -185,7 +200,8 @@ async def upload_invoice(file: UploadFile = File(...)) -> InvoiceDetail:
                 id, original_filename, stored_filename, mime_type, file_size_bytes, file_sha256,
                 status, review_required, review_flags_json,
                 vendor_name, vendor_name_normalized, vendor_abn_or_tax_id, vendor_address,
-                invoice_number, invoice_number_normalized, invoice_date, due_date, currency,
+                invoice_number, invoice_number_normalized, invoice_date, due_date,
+                currency, currency_symbol, currency_source,
                 subtotal, tax_amount, total_amount,
                 calculated_subtotal, calculated_total, math_verified, math_discrepancy,
                 duplicate_status, duplicate_of_invoice_id,
@@ -195,7 +211,8 @@ async def upload_invoice(file: UploadFile = File(...)) -> InvoiceDetail:
                 ?, ?, ?, ?, ?, ?,
                 ?, ?, ?,
                 ?, ?, ?, ?,
-                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?,
                 ?, ?, ?,
                 ?, ?, ?, ?,
                 ?, ?,
@@ -221,7 +238,9 @@ async def upload_invoice(file: UploadFile = File(...)) -> InvoiceDetail:
                 normalize_invoice_number(extracted.invoice_number),
                 extracted.invoice_date,
                 extracted.due_date,
-                (extracted.currency or "INR").strip().upper(),
+                extracted.currency,
+                extracted.currency_symbol,
+                extracted.currency_source.value,
                 extracted.subtotal,
                 extracted.tax_amount,
                 extracted.total_amount,
@@ -285,6 +304,26 @@ def update_invoice(invoice_id: str, payload: InvoiceUpdateRequest) -> InvoiceDet
         def pick(name: str):
             return getattr(payload, name) if name in fields_set else getattr(existing_detail, name)
 
+        if "currency" in fields_set:
+            if payload.currency is None:
+                next_currency = "INR"
+                next_currency_source = CurrencySource.DEFAULT
+            else:
+                next_currency = payload.currency
+                next_currency_source = (
+                    existing_detail.currency_source
+                    if payload.currency == existing_detail.currency
+                    and existing_detail.currency_source != CurrencySource.UNKNOWN
+                    else CurrencySource.MANUAL
+                )
+        else:
+            next_currency = existing_detail.currency or "INR"
+            next_currency_source = (
+                existing_detail.currency_source
+                if existing_detail.currency
+                else CurrencySource.DEFAULT
+            )
+
         updated_confidences = {
             k: v for k, v in existing_detail.confidence_scores.items() if k not in fields_set
         }
@@ -296,11 +335,17 @@ def update_invoice(invoice_id: str, payload: InvoiceUpdateRequest) -> InvoiceDet
             invoice_number=pick("invoice_number"),
             invoice_date=pick("invoice_date"),
             due_date=pick("due_date"),
-            currency=(pick("currency") or "INR").strip().upper(),
+            currency=next_currency,
+            currency_symbol=existing_detail.currency_symbol,
+            currency_source=next_currency_source,
             subtotal=pick("subtotal"),
             tax_amount=pick("tax_amount"),
             total_amount=pick("total_amount"),
-            line_items=pick("line_items") if "line_items" in fields_set and payload.line_items is not None else existing_detail.line_items,
+            line_items=(
+                pick("line_items")
+                if "line_items" in fields_set and payload.line_items is not None
+                else existing_detail.line_items
+            ),
             field_confidences=updated_confidences,
         )
 
@@ -312,9 +357,23 @@ def update_invoice(invoice_id: str, payload: InvoiceUpdateRequest) -> InvoiceDet
             invoice_number=updated_data.invoice_number,
         )
         verification = verify_invoice_data(updated_data, duplicate_result=dup_result)
+
+        # Never allow a mixed-currency invoice to be marked verified
+        if verification.has_mixed_currency and payload.status == InvoiceStatus.VERIFIED:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Mixed-currency invoices cannot be marked verified. "
+                    "Resolve line-item currency mismatches first."
+                ),
+            )
+
         next_status = payload.status or (
             InvoiceStatus.NEEDS_REVIEW if verification.review_required else InvoiceStatus.VERIFIED
         )
+        if verification.has_mixed_currency and next_status != InvoiceStatus.REJECTED:
+            next_status = InvoiceStatus.NEEDS_REVIEW
+
         review_required = (
             False
             if next_status in (InvoiceStatus.VERIFIED, InvoiceStatus.REJECTED)
@@ -337,6 +396,8 @@ def update_invoice(invoice_id: str, payload: InvoiceUpdateRequest) -> InvoiceDet
                 invoice_date = ?,
                 due_date = ?,
                 currency = ?,
+                currency_symbol = ?,
+                currency_source = ?,
                 subtotal = ?,
                 tax_amount = ?,
                 total_amount = ?,
@@ -363,6 +424,8 @@ def update_invoice(invoice_id: str, payload: InvoiceUpdateRequest) -> InvoiceDet
                 updated_data.invoice_date,
                 updated_data.due_date,
                 updated_data.currency,
+                updated_data.currency_symbol,
+                updated_data.currency_source.value,
                 updated_data.subtotal,
                 updated_data.tax_amount,
                 updated_data.total_amount,
@@ -458,7 +521,11 @@ def re_extract_invoice(invoice_id: str) -> InvoiceDetail:
             extracted = extract_invoice_with_gemini(stored_path, row["mime_type"])
             extraction_error = None
         except ExtractionServiceError as exc:
-            extracted = ExtractedInvoiceData()
+            extracted = ExtractedInvoiceData(
+                currency=None,
+                currency_symbol=None,
+                currency_source=CurrencySource.UNKNOWN,
+            )
             extraction_error = str(exc)
 
         dup_result = check_for_duplicates(
@@ -492,6 +559,8 @@ def re_extract_invoice(invoice_id: str) -> InvoiceDetail:
                 invoice_date = ?,
                 due_date = ?,
                 currency = ?,
+                currency_symbol = ?,
+                currency_source = ?,
                 subtotal = ?,
                 tax_amount = ?,
                 total_amount = ?,
@@ -519,7 +588,9 @@ def re_extract_invoice(invoice_id: str) -> InvoiceDetail:
                 normalize_invoice_number(extracted.invoice_number),
                 extracted.invoice_date,
                 extracted.due_date,
-                (extracted.currency or "INR").strip().upper(),
+                extracted.currency,
+                extracted.currency_symbol,
+                extracted.currency_source.value,
                 extracted.subtotal,
                 extracted.tax_amount,
                 extracted.total_amount,

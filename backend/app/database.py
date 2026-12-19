@@ -42,7 +42,9 @@ def init_db() -> None:
                 invoice_number_normalized TEXT,
                 invoice_date TEXT,
                 due_date TEXT,
-                currency TEXT DEFAULT 'INR',
+                currency TEXT,
+                currency_symbol TEXT,
+                currency_source TEXT NOT NULL DEFAULT 'unknown',
 
                 subtotal REAL,
                 tax_amount REAL,
@@ -80,6 +82,7 @@ def init_db() -> None:
                 tax_rate REAL,
                 line_total REAL,
                 calculated_line_total REAL,
+                currency TEXT,
                 confidence REAL,
                 FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
             );
@@ -95,6 +98,23 @@ def init_db() -> None:
             );
             """
         )
+        # Lightweight migration for existing SQLite prototype databases
+        invoice_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(invoices)").fetchall()
+        }
+        if "currency_symbol" not in invoice_cols:
+            conn.execute("ALTER TABLE invoices ADD COLUMN currency_symbol TEXT")
+        if "currency_source" not in invoice_cols:
+            conn.execute(
+                "ALTER TABLE invoices ADD COLUMN currency_source TEXT NOT NULL DEFAULT 'unknown'"
+            )
+
+        line_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(invoice_line_items)").fetchall()
+        }
+        if "currency" not in line_cols:
+            conn.execute("ALTER TABLE invoice_line_items ADD COLUMN currency TEXT")
+
         conn.commit()
 
 

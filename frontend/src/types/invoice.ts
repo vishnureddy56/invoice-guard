@@ -12,6 +12,8 @@ export type DuplicateStatus =
   | "potential_duplicate"
   | "exact_file_duplicate";
 
+export type CurrencySource = "detected" | "default" | "manual" | "unknown";
+
 export type ReviewFlagSeverity = "info" | "warning" | "critical";
 
 export interface ReviewFlag {
@@ -27,6 +29,7 @@ export interface ExtractedLineItem {
   unit_price: number | null;
   tax_rate: number | null;
   line_total: number | null;
+  currency?: string | null;
   confidence: number;
 }
 
@@ -42,7 +45,9 @@ export interface InvoiceSummary {
   invoice_number: string | null;
   invoice_date: string | null;
   due_date: string | null;
-  currency: string;
+  currency: string | null;
+  currency_symbol: string | null;
+  currency_source: CurrencySource;
   total_amount: number | null;
   math_verified: boolean;
   duplicate_status: DuplicateStatus;

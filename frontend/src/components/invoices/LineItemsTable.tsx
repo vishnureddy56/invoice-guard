@@ -1,11 +1,11 @@
 import { Plus, Trash2 } from "lucide-react";
 import type { ExtractedLineItem } from "../../types/invoice";
-import { DEFAULT_CURRENCY, formatMoney } from "../../utils/currency";
+import { COMMON_CURRENCIES, DEFAULT_CURRENCY, formatMoney } from "../../utils/currency";
 import { ConfidenceIndicator } from "./ConfidenceIndicator";
 
 interface LineItemsTableProps {
   items: ExtractedLineItem[];
-  currency?: string;
+  currency?: string | null;
   onChange: (items: ExtractedLineItem[]) => void;
 }
 
@@ -20,6 +20,8 @@ export function LineItemsTable({
   currency = DEFAULT_CURRENCY,
   onChange,
 }: LineItemsTableProps) {
+  const headerCurrency = (currency ?? "").trim().toUpperCase();
+
   const updateRow = (index: number, patch: Partial<ExtractedLineItem>) => {
     const next = items.map((item, idx) => (idx === index ? { ...item, ...patch } : item));
     onChange(next);
@@ -28,7 +30,15 @@ export function LineItemsTable({
   const addRow = () => {
     onChange([
       ...items,
-      { description: "", quantity: 1, unit_price: 0, tax_rate: null, line_total: 0, confidence: 1 },
+      {
+        description: "",
+        quantity: 1,
+        unit_price: 0,
+        tax_rate: null,
+        line_total: 0,
+        currency: null,
+        confidence: 1,
+      },
     ]);
   };
 
@@ -62,14 +72,19 @@ export function LineItemsTable({
             <thead className="bg-slate-50 text-left font-semibold text-slate-500">
               <tr>
                 <th className="px-2.5 py-2">Description</th>
-                <th className="w-20 px-2 py-2 text-right">Qty</th>
+                <th className="w-20 px-2 py-2">Curr</th>
+                <th className="w-16 px-2 py-2 text-right">Qty</th>
                 <th className="w-24 px-2 py-2 text-right">Unit Price</th>
-                <th className="w-24 px-2 py-2 text-right">Line Total</th>
-                <th className="w-10 px-2 py-2" />
+                <th className="w-28 px-2 py-2 text-right">Line Total</th>
+                <th className="w-9 px-2 py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 bg-white">
               {items.map((item, idx) => {
+                const lineCurr = (item.currency ?? "").trim().toUpperCase();
+                const displayCurr = lineCurr || headerCurrency || null;
+                const currencyMismatch = Boolean(lineCurr && headerCurrency && lineCurr !== headerCurrency);
+
                 const expectedTotal =
                   item.quantity !== null && item.unit_price !== null
                     ? Number((item.quantity * item.unit_price).toFixed(2))
@@ -79,9 +94,23 @@ export function LineItemsTable({
                   item.line_total !== null &&
                   Math.abs(expectedTotal - item.line_total) > 0.02;
 
+                const rowOptions: string[] = [...COMMON_CURRENCIES];
+                if (lineCurr && !rowOptions.includes(lineCurr)) {
+                  rowOptions.push(lineCurr);
+                }
+
                 return (
-                  <tr key={idx} className={hasMismatch ? "bg-amber-50/60" : undefined}>
-                    <td className="px-2 py-1.5">
+                  <tr
+                    key={idx}
+                    className={
+                      currencyMismatch
+                        ? "bg-rose-50/60"
+                        : hasMismatch
+                          ? "bg-amber-50/60"
+                          : undefined
+                    }
+                  >
+                    <td className="px-2 py-1.5 align-top">
                       <input
                         type="text"
                         aria-label={`Line ${idx + 1} description`}
@@ -93,6 +122,30 @@ export function LineItemsTable({
                       {item.confidence > 0 && item.confidence < 1 ? (
                         <div className="mt-1">
                           <ConfidenceIndicator score={item.confidence} />
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-1.5 align-top">
+                      <select
+                        aria-label={`Line ${idx + 1} currency`}
+                        value={lineCurr}
+                        onChange={(e) => updateRow(idx, { currency: e.target.value || null })}
+                        className={`w-full rounded border px-1.5 py-1 text-[11px] font-medium focus:border-indigo-500 focus:outline-none ${
+                          currencyMismatch
+                            ? "border-rose-400 bg-white text-rose-700"
+                            : "border-slate-200 bg-white text-slate-700"
+                        }`}
+                      >
+                        <option value="">{headerCurrency || "—"}</option>
+                        {rowOptions.map((code) => (
+                          <option key={code} value={code}>
+                            {code}
+                          </option>
+                        ))}
+                      </select>
+                      {currencyMismatch ? (
+                        <div className="mt-1 text-[10px] font-semibold text-rose-700">
+                          Differs
                         </div>
                       ) : null}
                     </td>
@@ -129,11 +182,11 @@ export function LineItemsTable({
                       />
                       {hasMismatch && expectedTotal !== null ? (
                         <div className="mt-1 text-right text-[10px] font-medium tabular-nums text-amber-800">
-                          Calc: {formatMoney(expectedTotal, currency)}
+                          Calc: {formatMoney(expectedTotal, displayCurr)}
                         </div>
                       ) : item.line_total !== null ? (
                         <div className="mt-1 text-right text-[10px] tabular-nums text-slate-500">
-                          {formatMoney(item.line_total, currency)}
+                          {formatMoney(item.line_total, displayCurr)}
                         </div>
                       ) : null}
                     </td>

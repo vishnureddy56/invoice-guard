@@ -1,13 +1,14 @@
 """Deterministic mathematical and policy verification service.
 
 Strictly separated from AI extraction: never trusts AI-generated totals without
-independent recalculation.
+independent recalculation, and never sums amounts across mixed currencies.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Set
 
 from app.config import get_settings
 from app.models.invoice import (
+    CurrencySource,
     DuplicateCheckResult,
     DuplicateStatus,
     ExtractedInvoiceData,
@@ -28,9 +29,57 @@ def verify_invoice_data(
 
     flags: List[ReviewFlag] = []
     math_verified = True
+    has_mixed_currency = False
     calculated_subtotal: Optional[float] = None
     calculated_total: Optional[float] = None
     math_discrepancy: Optional[float] = None
+
+    header_currency = data.currency.upper() if data.currency else None
+
+    # 0. Currency safety checks (mixed currencies & ambiguous/defaulted currency)
+    distinct_currencies: Set[str] = set()
+    if header_currency:
+        distinct_currencies.add(header_currency)
+    for item in data.line_items:
+        if item.currency:
+            distinct_currencies.add(item.currency.upper())
+
+    if len(distinct_currencies) > 1:
+        has_mixed_currency = True
+        math_verified = False
+        currency_list = ", ".join(sorted(distinct_currencies))
+        flags.append(
+            ReviewFlag(
+                code="MIXED_CURRENCY_DETECTED",
+                severity=ReviewFlagSeverity.CRITICAL,
+                field="currency",
+                message=(
+                    f"Mixed currencies detected ({currency_list}). Amounts cannot be summed "
+                    "or verified without manual review."
+                ),
+            )
+        )
+    elif data.currency_ambiguous:
+        flags.append(
+            ReviewFlag(
+                code="AMBIGUOUS_CURRENCY",
+                severity=ReviewFlagSeverity.WARNING,
+                field="currency",
+                message=(
+                    f"Currency symbol '{data.currency_symbol or '$'}' is ambiguous; "
+                    f"confirm whether invoice currency is {header_currency or 'correct'}."
+                ),
+            )
+        )
+    elif data.currency_source == CurrencySource.DEFAULT and data.total_amount is not None:
+        flags.append(
+            ReviewFlag(
+                code="CURRENCY_DEFAULTED",
+                severity=ReviewFlagSeverity.INFO,
+                field="currency",
+                message="No currency was specified on the invoice; defaulted to INR without conversion.",
+            )
+        )
 
     # 1. Required metadata checks (missing data must never be fabricated)
     if not data.vendor_name:
@@ -62,8 +111,8 @@ def verify_invoice_data(
             )
         )
 
-    # 2. Recalculate line items and subtotal deterministically
-    if data.line_items:
+    # 2. Recalculate line items and subtotal deterministically (skip cross-currency summation)
+    if data.line_items and not has_mixed_currency:
         line_sum = 0.0
         has_valid_lines = False
         for idx, item in enumerate(data.line_items, start=1):
@@ -109,37 +158,41 @@ def verify_invoice_data(
                     )
                 )
 
-    # 3. Verify subtotal + tax == total
-    effective_subtotal = calculated_subtotal if calculated_subtotal is not None else data.subtotal
-    if effective_subtotal is not None:
-        tax = data.tax_amount or 0.0
-        calculated_total = round(effective_subtotal + tax, 2)
-        if data.total_amount is not None:
-            math_discrepancy = round(data.total_amount - calculated_total, 2)
-            if abs(math_discrepancy) > tolerance:
-                math_verified = False
+    # 3. Verify subtotal + tax == total (only when currencies are consistent)
+    if not has_mixed_currency:
+        effective_subtotal = calculated_subtotal if calculated_subtotal is not None else data.subtotal
+        if effective_subtotal is not None:
+            tax = data.tax_amount or 0.0
+            calculated_total = round(effective_subtotal + tax, 2)
+            if data.total_amount is not None:
+                math_discrepancy = round(data.total_amount - calculated_total, 2)
+                if abs(math_discrepancy) > tolerance:
+                    math_verified = False
+                    flags.append(
+                        ReviewFlag(
+                            code="TOTAL_MATH_MISMATCH",
+                            severity=ReviewFlagSeverity.CRITICAL,
+                            field="total_amount",
+                            message=(
+                                f"Extracted total ({data.total_amount:.2f}) does not match "
+                                f"recalculated total ({calculated_total:.2f})."
+                            ),
+                        )
+                    )
+        else:
+            math_verified = False
+            if data.total_amount is not None:
                 flags.append(
                     ReviewFlag(
-                        code="TOTAL_MATH_MISMATCH",
-                        severity=ReviewFlagSeverity.CRITICAL,
-                        field="total_amount",
+                        code="MISSING_SUBTOTAL_OR_LINE_ITEMS",
+                        severity=ReviewFlagSeverity.WARNING,
+                        field="subtotal",
                         message=(
-                            f"Extracted total ({data.total_amount:.2f}) does not match "
-                            f"recalculated total ({calculated_total:.2f})."
+                            "Neither subtotal nor line items were provided; total cannot be "
+                            "independently recalculated."
                         ),
                     )
                 )
-    else:
-        math_verified = False
-        if data.total_amount is not None:
-            flags.append(
-                ReviewFlag(
-                    code="MISSING_SUBTOTAL_OR_LINE_ITEMS",
-                    severity=ReviewFlagSeverity.WARNING,
-                    field="subtotal",
-                    message="Neither subtotal nor line items were provided; total cannot be independently recalculated.",
-                )
-            )
 
     # 4. Confidence threshold checks
     for field_name, score in data.field_confidences.items():
@@ -177,10 +230,14 @@ def verify_invoice_data(
             )
         )
 
-    review_required = (not math_verified) or len(flags) > 0
+    # INFO flags alone (such as CURRENCY_DEFAULTED) do not block verification;
+    # WARNING, CRITICAL, math failures, and mixed currencies always require human review.
+    blocking_flags = [f for f in flags if f.severity != ReviewFlagSeverity.INFO]
+    review_required = (not math_verified) or has_mixed_currency or len(blocking_flags) > 0
 
     return VerificationResult(
         math_verified=math_verified,
+        has_mixed_currency=has_mixed_currency,
         calculated_subtotal=calculated_subtotal,
         calculated_total=calculated_total,
         math_discrepancy=math_discrepancy,

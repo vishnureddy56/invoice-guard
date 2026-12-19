@@ -7,7 +7,7 @@ import type {
   InvoiceStatus,
   InvoiceUpdateRequest,
 } from "../../types/invoice";
-import { DEFAULT_CURRENCY, formatMoney } from "../../utils/currency";
+import { COMMON_CURRENCIES, DEFAULT_CURRENCY, formatMoney } from "../../utils/currency";
 import { AuditHistoryList } from "./AuditHistoryList";
 import { ConfidenceIndicator } from "./ConfidenceIndicator";
 import { LineItemsTable } from "./LineItemsTable";
@@ -46,7 +46,7 @@ export function InvoiceEditorPanel({
   const [invoiceNumber, setInvoiceNumber] = useState(invoice.invoice_number ?? "");
   const [invoiceDate, setInvoiceDate] = useState(invoice.invoice_date ?? "");
   const [dueDate, setDueDate] = useState(invoice.due_date ?? "");
-  const [currency, setCurrency] = useState(invoice.currency || DEFAULT_CURRENCY);
+  const [currency, setCurrency] = useState(invoice.currency ?? "");
   const [subtotal, setSubtotal] = useState(invoice.subtotal !== null ? String(invoice.subtotal) : "");
   const [taxAmount, setTaxAmount] = useState(
     invoice.tax_amount !== null ? String(invoice.tax_amount) : ""
@@ -63,7 +63,7 @@ export function InvoiceEditorPanel({
     setInvoiceNumber(invoice.invoice_number ?? "");
     setInvoiceDate(invoice.invoice_date ?? "");
     setDueDate(invoice.due_date ?? "");
-    setCurrency(invoice.currency || DEFAULT_CURRENCY);
+    setCurrency(invoice.currency ?? "");
     setSubtotal(invoice.subtotal !== null ? String(invoice.subtotal) : "");
     setTaxAmount(invoice.tax_amount !== null ? String(invoice.tax_amount) : "");
     setTotalAmount(invoice.total_amount !== null ? String(invoice.total_amount) : "");
@@ -77,7 +77,7 @@ export function InvoiceEditorPanel({
     invoice_number: invoiceNumber.trim() || null,
     invoice_date: invoiceDate.trim() || null,
     due_date: dueDate.trim() || null,
-    currency: currency.trim().toUpperCase() || DEFAULT_CURRENCY,
+    currency: currency.trim().toUpperCase() || null,
     subtotal: toNumberOrNull(subtotal),
     tax_amount: toNumberOrNull(taxAmount),
     total_amount: toNumberOrNull(totalAmount),
@@ -86,6 +86,18 @@ export function InvoiceEditorPanel({
   });
 
   const conf = invoice.confidence_scores || {};
+  const hasMixedCurrency = invoice.review_flags.some((f) => f.code === "MIXED_CURRENCY_DETECTED");
+  const currencyOptions: string[] = [...COMMON_CURRENCIES];
+  if (currency && !currencyOptions.includes(currency.toUpperCase())) {
+    currencyOptions.push(currency.toUpperCase());
+  }
+
+  const currencySourceLabel: Record<string, string> = {
+    detected: invoice.currency_symbol ? `Detected (${invoice.currency_symbol})` : "Detected from invoice",
+    default: "Defaulted to INR (not printed)",
+    manual: "Manually selected",
+    unknown: "Unknown (extraction incomplete)",
+  };
 
   return (
     <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
@@ -126,6 +138,17 @@ export function InvoiceEditorPanel({
               View Original
             </button>
           ) : null}
+        </div>
+      ) : null}
+
+      {hasMixedCurrency ? (
+        <div className="flex items-start gap-2 rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <div>
+            <span className="font-semibold">Mixed Currency Warning:</span> Line items use different
+            currencies than the invoice header. Totals cannot be automatically summed or marked
+            verified until resolved.
+          </div>
         </div>
       ) : null}
 
@@ -184,13 +207,28 @@ export function InvoiceEditorPanel({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">Currency</label>
-          <input
-            type="text"
-            value={currency}
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor="invoice-currency-select" className="text-xs font-medium text-slate-600">
+              Currency
+            </label>
+            <ConfidenceIndicator score={conf.currency} />
+          </div>
+          <select
+            id="invoice-currency-select"
+            value={currency ? currency.toUpperCase() : ""}
             onChange={(e) => setCurrency(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-          />
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+          >
+            <option value="">Unspecified (default {DEFAULT_CURRENCY})</option>
+            {currencyOptions.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+          <div className="mt-1 text-[11px] text-slate-500">
+            {currencySourceLabel[invoice.currency_source] ?? currencySourceLabel.unknown}
+          </div>
         </div>
 
         <div>
@@ -329,9 +367,10 @@ export function InvoiceEditorPanel({
 
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || hasMixedCurrency}
+          title={hasMixedCurrency ? "Resolve mixed line-item currencies before verifying" : undefined}
           onClick={() => void onSave(buildPayload("verified"))}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <CheckCircle2 className="h-3.5 w-3.5" />
           Mark Verified

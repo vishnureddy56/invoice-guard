@@ -1,9 +1,35 @@
 """Pydantic models for AI extraction, deterministic verification, and API contracts."""
 
+import re
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+# Active ISO-4217 currency codes commonly encountered in municipal/vendor invoicing.
+VALID_ISO_4217_CODES = frozenset(
+    {
+        "AED", "ARS", "AUD", "BDT", "BHD", "BRL", "CAD", "CHF", "CLP", "CNY",
+        "COP", "CZK", "DKK", "EGP", "EUR", "GBP", "HKD", "HUF", "IDR", "ILS",
+        "INR", "JPY", "KES", "KRW", "KWD", "LKR", "MXN", "MYR", "NGN", "NOK",
+        "NPR", "NZD", "OMR", "PEN", "PHP", "PKR", "PLN", "QAR", "RON", "RUB",
+        "SAR", "SEK", "SGD", "THB", "TRY", "TWD", "TZS", "UAH", "UGX", "USD",
+        "VND", "ZAR",
+    }
+)
+
+
+def validate_iso_4217_currency(value: Optional[str]) -> Optional[str]:
+    """Validate and uppercase an ISO-4217 3-letter currency code."""
+    if value is None:
+        return None
+    code = value.strip().upper()
+    if not re.fullmatch(r"[A-Z]{3}", code) or code not in VALID_ISO_4217_CODES:
+        raise ValueError(
+            f"Invalid currency code '{value}'. Must be a valid 3-letter ISO-4217 code "
+            "(for example INR, USD, EUR, GBP)."
+        )
+    return code
 
 
 class InvoiceStatus(str, Enum):
@@ -20,6 +46,13 @@ class DuplicateStatus(str, Enum):
     UNIQUE = "unique"
     POTENTIAL_DUPLICATE = "potential_duplicate"
     EXACT_FILE_DUPLICATE = "exact_file_duplicate"
+
+
+class CurrencySource(str, Enum):
+    DETECTED = "detected"
+    DEFAULT = "default"
+    MANUAL = "manual"
+    UNKNOWN = "unknown"
 
 
 class ReviewFlagSeverity(str, Enum):
@@ -45,7 +78,17 @@ class ExtractedLineItem(BaseModel):
     unit_price: Optional[float] = None
     tax_rate: Optional[float] = None
     line_total: Optional[float] = None
+    currency: Optional[str] = None
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _validate_line_currency(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return validate_iso_4217_currency(value)
 
 
 class ExtractedInvoiceData(BaseModel):
@@ -57,13 +100,21 @@ class ExtractedInvoiceData(BaseModel):
     invoice_number: Optional[str] = None
     invoice_date: Optional[str] = None
     due_date: Optional[str] = None
-    currency: str = "INR"
+    currency: Optional[str] = "INR"
+    currency_symbol: Optional[str] = None
+    currency_source: CurrencySource = CurrencySource.DEFAULT
+    currency_ambiguous: bool = False
     subtotal: Optional[float] = None
     tax_amount: Optional[float] = None
     total_amount: Optional[float] = None
     line_items: List[ExtractedLineItem] = Field(default_factory=list)
     field_confidences: Dict[str, float] = Field(default_factory=dict)
     uncertain_fields: List[str] = Field(default_factory=list)
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _validate_currency(cls, value: Optional[str]) -> Optional[str]:
+        return validate_iso_4217_currency(value)
 
 
 class ReviewFlag(BaseModel):
@@ -79,6 +130,7 @@ class VerificationResult(BaseModel):
     """Deterministic mathematical and completeness verification outcome."""
 
     math_verified: bool
+    has_mixed_currency: bool = False
     calculated_subtotal: Optional[float] = None
     calculated_total: Optional[float] = None
     math_discrepancy: Optional[float] = None
@@ -108,7 +160,9 @@ class InvoiceSummary(BaseModel):
     invoice_number: Optional[str] = None
     invoice_date: Optional[str] = None
     due_date: Optional[str] = None
-    currency: str = "INR"
+    currency: Optional[str] = None
+    currency_symbol: Optional[str] = None
+    currency_source: CurrencySource = CurrencySource.UNKNOWN
     total_amount: Optional[float] = None
     math_verified: bool = False
     duplicate_status: DuplicateStatus = DuplicateStatus.NOT_CHECKED
@@ -147,6 +201,13 @@ class InvoiceUpdateRequest(BaseModel):
     total_amount: Optional[float] = None
     line_items: Optional[List[ExtractedLineItem]] = None
     status: Optional[InvoiceStatus] = None
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _validate_patch_currency(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return validate_iso_4217_currency(value)
 
 
 class AuditEvent(BaseModel):
