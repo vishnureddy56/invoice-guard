@@ -1,207 +1,179 @@
 # The Invoice That Almost Got Paid: N. Vishnu Reddy
 
-**Project:** InvoiceGuard — AI-Assisted Invoice Extraction & Deterministic Verification Prototype  
-**Repository:** https://github.com/vishnureddy56/invoice-guard
+InvoiceGuard is a prototype I built for a city council accounts payable team. It lets staff upload PDF or image invoices, pull out the key fields with Google Gemini, check the math with normal Python code, spot possible duplicates, and review anything suspicious before deciding whether to verify or reject it.
 
----
+Repository: https://github.com/vishnureddy56/invoice-guard
 
 ## The problem, in my words
 
-A city council's accounts payable (AP) team processes vendor invoices arriving as digital PDFs, scanned PDFs, and phone/scanner images. Paying an invoice twice, paying the wrong total, or posting an invoice with missing vendor details wastes public funds and creates audit issues.
+When an accounts payable team checks invoices by hand, two things go wrong often. People spend a lot of time typing numbers from PDFs and scans into spreadsheets, and mistakes slip through — like paying the same invoice twice under a different filename, missing a wrong total printed on a bill, or entering an invoice with missing vendor details.
 
-Manual data entry is slow and error-prone, while pure OCR or naive AI extraction creates a different danger: **confident-looking mistakes**. An AI model can misread a blurred digit, guess a missing invoice number, or fail to notice that a vendor printed a wrong grand total.
+Just using an AI tool to read the invoice is not safe enough either. An AI model can misread a blurry digit, miss a line item, or make up a field that is not really there. If nobody double-checks the output, bad numbers still get paid.
 
-**InvoiceGuard** solves this with a strict three-part boundary:
-1. **AI extracts** structured data from the PDF or image (and reports uncertainty rather than guessing).
-2. **Deterministic Python code verifies** every calculation, normalizes vendor/invoice identifiers to flag duplicates, and raises explicit review flags.
-3. **Humans decide** — clerks inspect the original document side-by-side with extracted fields, correct mistakes, save to re-verify, and resolve reviews. **The system never automatically authorizes or executes payments.**
-
----
+I built InvoiceGuard so the workflow is split into three clear steps:
+- **AI reads the document:** Gemini extracts fields from the PDF or image and tells us what it is unsure about.
+- **Plain Python checks the numbers:** Our backend recalculates line items, subtotals, and totals itself and checks for duplicates.
+- **A human makes the call:** A staff member looks at the original file next to the extracted data, fixes any mistakes, and clicks verify or reject. The app never approves or pays an invoice on its own.
 
 ## Questions I asked (and the answers), and questions I'd still ask
 
-### Questions considered & answered by design
-- **What invoice formats are expected?**
-  Digital PDFs, scanned PDFs, JPG, and PNG images (validated server-side by extension, magic-byte file signature, and a 15 MB default size cap).
-- **How should duplicate invoices be identified?**
-  Two checks in `backend/app/services/duplicate.py`: (1) exact file SHA-256 hash match (catches identical files even when renamed), and (2) normalized `vendor_name` (lowercased, punctuation removed, legal suffixes like `Pty Ltd`, `Ltd`, `Inc`, `LLC` stripped) + normalized `invoice_number` (uppercased, separators stripped).
-- **What happens when invoice information is missing?**
-  The Gemini prompt forbids fabricating missing values and requires `null`. Deterministic verification flags `MISSING_VENDOR_NAME`, `MISSING_INVOICE_NUMBER`, `MISSING_TOTAL_AMOUNT`, and `MISSING_SUBTOTAL_OR_LINE_ITEMS`, routing the invoice to `needs_review`.
-- **What confidence level requires human review?**
-  Any field with AI-reported confidence below `0.80` (`CONFIDENCE_REVIEW_THRESHOLD`, configurable via `.env`) raises a `LOW_CONFIDENCE_FIELD` flag and forces `review_required = true`.
-- **Can the system automatically authorize or pay invoices?**
-  No. Even when all checks pass (`status = verified`), InvoiceGuard is strictly a verification and decision-support tool — it has no payment rails or auto-approval logic.
+**Questions answered while building the prototype:**
+- **Which file formats should it accept?** Digital PDFs, scanned PDFs, JPG, and PNG images up to 15 MB. The backend checks the file extension, the real file signature bytes (not just the filename), and the file size.
+- **How should duplicates be caught?** Two ways: first by comparing the SHA-256 hash of the file (this catches the exact same file even if someone renames it), and second by cleaning up the vendor name (lowercase, removing punctuation and endings like `Pty Ltd`, `Ltd`, `Inc`, `LLC`) and invoice number (uppercase, removing spaces and dashes) and matching against saved invoices.
+- **What if a field is missing from the invoice?** The prompt tells Gemini to return `null` instead of guessing. The verification code then flags missing required fields (vendor name, invoice number, total amount, or missing subtotal/line items) and marks the invoice as needing review.
+- **When does a low confidence score trigger review?** Any field with confidence below `0.80` (configurable with `CONFIDENCE_REVIEW_THRESHOLD`) raises a warning and forces human review.
+- **What if the Gemini API fails or the API key is missing?** The uploaded file is still saved privately with status `extraction_failed` and a clear error message, so no document gets lost. Staff can enter details manually or click **Re-Extract with AI** later.
+- **Should the app ever pay invoices automatically?** No. It only helps staff check and verify invoices.
 
-### Assumptions made where no council spec was available
-- Default currency is `AUD`, rounding tolerance is `0.02` (`MATH_TOLERANCE`), and upload size limit is `15 MB`.
-- Local SQLite and private local disk storage (`backend/storage/`) are acceptable for a single-user prototype with synthetic invoices.
+**Questions I would still ask a real council finance team:**
+- Who is allowed to verify or reject an invoice, and should large amounts require a second manager to approve?
+- Which finance system does the council already use (for example SAP, Xero, or TechnologyOne), and do we need to match invoices against purchase orders?
+- How long must invoices and audit logs be stored, and do files need to stay in a specific country/region?
+- How should credit notes, mixed tax rates, partial payments, and foreign currencies be handled?
+- Should we also flag near-duplicates (same vendor, date, and amount with a different invoice number) or bank account changes?
+- Is using the standard Google Gemini API allowed for real vendor documents, or would the council need a private cloud setup like Vertex AI?
 
-### Questions I'd still ask the council AP team
-1. **Who is authorized to verify or reject an invoice?** Should there be maker/checker approval tiers (e.g., invoices above \$5,000 requiring a manager)?
-2. **Should InvoiceGuard integrate with an existing finance/ERP platform** (e.g., TechnologyOne, SAP, Xero) and validate purchase orders (3-way matching: PO vs. Goods Receipt vs. Invoice)?
-3. **What is the legal retention period and data-residency requirement** for vendor invoices and audit logs (e.g., onshore Australian cloud regions)?
-4. **How should credit notes, multi-currency invoices, and tax-exempt/mixed-GST line items** be handled?
-5. **Do we need near-duplicate detection** (same vendor, same date, same total, different invoice number) and vendor bank-account change alerts?
-6. **Is sending vendor invoices to the external Google Gemini API approved** under the council's privacy and procurement policy, or is an enterprise DPA / Vertex AI private endpoint required?
-
-Full details are documented in [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
-
----
+More detail is in [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
 
 ## Assumptions I made
 
-- **No auto-payment:** Human AP officers retain final approval authority; AI is advisory only.
-- **Prototype persistence:** SQLite (`backend/invoiceguard.db`) and private local storage (`backend/storage/`) keep setup simple without external infrastructure. Production would migrate to PostgreSQL and encrypted private object storage.
-- **No authentication in prototype:** User login/SSO (e.g., Azure AD / OIDC) is out of scope for this prototype stage. Only **synthetic demonstration invoices** should be used until authentication is added.
-- **Conservative thresholds:** `CONFIDENCE_REVIEW_THRESHOLD=0.80` and `MATH_TOLERANCE=0.02` favor flagging edge cases for review rather than letting errors slip through.
-- **Server-side secrets & graceful degradation:** `GEMINI_API_KEY` stays strictly in `backend/.env`. If it is missing or the API fails, uploaded files are still stored privately with `status = extraction_failed` so no document is lost.
-
----
+- **Human-in-the-loop only:** There is no auto-payment or auto-approval feature. A person always reviews flagged invoices.
+- **Simple local storage for the prototype:** I used SQLite and a private local folder (`backend/storage/`) instead of setting up PostgreSQL and cloud buckets so the project is easy to run and understand. On Render's free tier, this storage is temporary (`/tmp`).
+- **No login system yet:** User authentication and roles are not built in this version. Only synthetic sample invoices should be used until login is added.
+- **Default currency and rounding tolerance:** Defaults are `INR` (₹, formatted like `₹1,00,000.00`), a math tolerance of `0.02`, a confidence threshold of `0.80`, and a 15 MB upload limit. If an invoice explicitly uses another currency (like `USD` or `EUR`), the app keeps that currency without converting it. All of these settings can be changed in `.env`.
+- **Server-side API key:** `GEMINI_API_KEY` stays strictly in `backend/.env` and is never sent to the frontend.
 
 ## What I built and how to run it
 
-### Main Features
-- **Invoice Upload & Private Storage:** Drag-and-drop or keyboard-accessible file upload (`.pdf`, `.jpg`, `.jpeg`, `.png`) validated server-side via magic bytes and size limits, stored under UUID filenames outside public static directories.
-- **Structured AI Extraction:** Official `google-genai` SDK (`gemini-2.5-flash` default, configurable via `GEMINI_MODEL`) extracts vendor name, ABN/tax ID, vendor address, invoice number, invoice/due dates, currency, line items, subtotal, tax, total, per-field confidence scores, and uncertain fields.
-- **Deterministic Financial Verification:** Independently recalculates `quantity * unit_price`, sum of line items (`calculated_subtotal`), and `subtotal + tax_amount` (`calculated_total`) and compares against printed totals within `MATH_TOLERANCE`.
-- **Duplicate Detection:** Exact SHA-256 hash matching + normalized vendor/invoice number matching, with a **View Original** button to jump straight to the matching record.
-- **Side-by-Side Human Review Workspace:** Inline PDF/image preview alongside editable vendor info (including address), dates, amounts, editable line items (with live row mismatch hints), per-field confidence badges, review flags, **Save & Re-Verify / Mark Verified / Reject / Re-Extract with AI** actions, and a chronological **Audit Trail**.
-- **Review Queue & History:** KPI summary cards, search (vendor, invoice #, filename), status filter pills, and filter-aware empty states.
+### Tech stack
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide icons (using plain `useState` and `fetch` — no extra state or form libraries).
+- **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLite (`sqlite3`).
+- **AI:** Google Gemini API (`gemini-2.5-flash` by default, configurable via `GEMINI_MODEL`) using the official `google-genai` SDK.
+- **Tests:** `pytest`.
 
-### Technology Stack (Kept Simple & Modular)
-- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Lucide Icons (plain `useState` + `fetch`, no extra state or form libraries)
-- **Backend:** Python 3.12, FastAPI, Pydantic v2 (`pydantic-settings`), SQLite (`sqlite3`)
-- **AI:** Google Gemini API via the official `google-genai` SDK
-- **Testing:** `pytest`
+### How the app works
+1. **Upload and extraction:** A user uploads a PDF, JPG, or PNG. `backend/app/services/storage.py` checks the file type, magic bytes, and size, then saves it privately under a UUID name. `backend/app/services/extraction.py` sends the bytes to Gemini with a structured schema and asks for vendor info, invoice number, dates, line items, subtotal, tax, total, confidence scores, and uncertain fields.
+2. **Duplicate detection:** `backend/app/services/duplicate.py` checks the file's SHA-256 hash and the normalized vendor name + invoice number against existing rows in SQLite. If it matches, the invoice gets flagged and shows a **View Original** button.
+3. **Math verification:** `backend/app/services/verification.py` does not trust the totals returned by Gemini. It recalculates `quantity * unit_price` for each line item, adds them up for the subtotal, and adds tax to check the grand total within `0.02`. If subtotal and line items are both missing, it marks math verification as false instead of assuming it is fine.
+4. **Human review and audit trail:** The React app shows the original PDF or image on the left and an editable form on the right (including vendor name, ABN/tax ID, address, invoice number, dates, amounts, and line items with mismatch hints). Clerks can edit values, save to re-run verification, mark an invoice verified or rejected, or retry AI extraction. Every upload, edit, and re-extraction is recorded in the `audit_events` table.
+5. **Queue and history:** The dashboard shows summary counts (total, needs review, verified, duplicates), search by vendor/invoice number/filename, and status filter pills.
 
-### Architecture & Data Flow
+### Environment variables
 
-```text
-Upload (PDF/JPG/PNG)
-  └─► POST /api/invoices/upload
-        ├─► storage.py: validate extension, magic bytes, size → backend/storage/<uuid>.<ext>
-        ├─► extraction.py: google-genai (_GeminiInvoiceSchema) → ExtractedInvoiceData
-        │                  (graceful fallback to extraction_failed on error)
-        ├─► duplicate.py: exact SHA-256 + normalized vendor/invoice #
-        └─► verification.py: deterministic line-item/subtotal/total recalculation + ReviewFlags
-              └─► SQLite (invoices, invoice_line_items, audit_events)
-                    └─► React Review Queue & Split-Pane Editor
-                          └─► PATCH /api/invoices/{id} → re-run duplicate & math checks + audit log
-```
+Copy `backend/.env.example` to `backend/.env` and set your key:
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full details and API routes.
+- `GEMINI_API_KEY` — your Gemini API key (keep this secret, backend only)
+- `GEMINI_MODEL` — defaults to `gemini-2.5-flash`
+- `CORS_ORIGINS` — defaults to `http://localhost:5173,http://127.0.0.1:5173`
+- `DATABASE_PATH` — defaults to `./invoiceguard.db` (relative to `backend/`)
+- `PRIVATE_STORAGE_DIR` — defaults to `./storage`
+- `MAX_UPLOAD_SIZE_MB` — defaults to `15`
+- `CONFIDENCE_REVIEW_THRESHOLD` — defaults to `0.80`
+- `MATH_TOLERANCE` — defaults to `0.02`
 
-### Environment Variables
+Optional frontend variable in `frontend/.env`:
+- `VITE_API_BASE_URL` — leave empty for local dev (Vite proxies `/api` to `http://127.0.0.1:8000`). Set this to the backend HTTPS URL when building for a hosted static site.
 
-| File | Variable | Default | Purpose |
-| --- | --- | --- | --- |
-| `backend/.env` | `GEMINI_API_KEY` | *(required for AI)* | Server-side Google Gemini API key (never exposed to frontend) |
-| `backend/.env` | `GEMINI_MODEL` | `gemini-2.5-flash` | Configurable Gemini model name |
-| `backend/.env` | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed browser origins |
-| `backend/.env` | `DATABASE_PATH` | `./invoiceguard.db` | SQLite DB path (relative to `backend/`) |
-| `backend/.env` | `PRIVATE_STORAGE_DIR` | `./storage` | Private upload storage dir (outside public static routes) |
-| `backend/.env` | `MAX_UPLOAD_SIZE_MB` | `15` | Upload size limit |
-| `backend/.env` | `CONFIDENCE_REVIEW_THRESHOLD` | `0.80` | Minimum confidence before flagging for review |
-| `backend/.env` | `MATH_TOLERANCE` | `0.02` | Acceptable rounding delta |
-| `frontend/.env` | `VITE_API_BASE_URL` | *(empty = Vite proxy)* | Optional explicit backend URL (required for production static builds) |
+SQLite tables (`invoices`, `invoice_line_items`, `audit_events`) are created automatically when the backend starts.
 
-SQLite tables (`invoices`, `invoice_line_items`, `audit_events`) and `backend/storage/` are automatically created on backend startup via FastAPI's `lifespan` hook.
+### Running locally (Windows PowerShell)
 
-### How to Run Locally (Windows PowerShell)
-
-**1. Backend setup & start (run from `backend/`):**
+**1. Start the backend (from `backend/`):**
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
-# Edit backend\.env and add your real GEMINI_API_KEY
+# Open backend\.env and add your real GEMINI_API_KEY
 uvicorn app.main:app --reload --port 8000
 ```
 
-**2. Frontend setup & start (in a second terminal, from `frontend/`):**
+**2. Start the frontend (in a second terminal, from `frontend/`):**
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:5173`. Vite proxies `/api/*` requests to `http://127.0.0.1:8000`.
 
-*(If ports `8000` or `5173` are occupied locally, run backend with `--port 8010` and `$env:CORS_ORIGINS="http://localhost:5174,http://127.0.0.1:5174"`, and frontend with `$env:VITE_API_BASE_URL="http://127.0.0.1:8010"; npx vite --host 127.0.0.1 --port 5174`.)*
+Open `http://localhost:5173`.
 
----
+If ports `8000` or `5173` are already taken on your machine, you can run them on `8010` and `5174`:
+```powershell
+# Backend
+cd backend
+$env:CORS_ORIGINS = "http://localhost:5174,http://127.0.0.1:5174"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010
+
+# Frontend
+cd frontend
+$env:VITE_API_BASE_URL = "http://127.0.0.1:8010"
+npx vite --host 127.0.0.1 --port 5174
+```
+
+### Deployment status
+The app is **not deployed yet** and currently runs locally only. A free-tier Render Blueprint ([render.yaml](render.yaml)) and setup steps ([docs/RENDER_DEPLOYMENT_GUIDE.md](docs/RENDER_DEPLOYMENT_GUIDE.md)) are ready in the repo (`$0/mo` with a Free Web Service and Free Static Site). Note that Render's free backend uses temporary `/tmp` storage, so uploaded files and the SQLite database reset when the service sleeps or restarts.
 
 ## How I checked it works
 
-### Reproducing Automated Checks (Windows PowerShell)
+### Run the checks yourself
 ```powershell
-# Backend unit & integration tests (isolated temp SQLite DB)
+# Backend tests (uses temporary isolated SQLite databases)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 
-# Frontend TypeScript check & production build
+# Frontend type-check and production build
 cd frontend
 npm run build
 ```
 
-### Verification Summary
-- **Backend Automated Tests (`pytest -v`):** **12 passed, 0 failed** covering math verification, vendor/invoice normalization, duplicate detection, invalid/empty/spoofed/oversized upload rejection, path traversal protection, API key non-disclosure, malformed AI JSON fallback, explicit `null` `PATCH` updates, officer verification clearing `review_required`, and audit trail ordering.
-- **Frontend Build (`npm run build`):** **Passed with 0 TypeScript or Vite errors.**
-- **Live Gemini API Tests (`gemini-2.5-flash`, no mocks):** Executed 5 real upload scenarios against `POST /api/invoices/upload` (see [docs/VERIFICATION_LOG.md](docs/VERIFICATION_LOG.md) and [docs/LIVE_TEST_REPORT.md](docs/LIVE_TEST_REPORT.md)):
-  1. **Clean Digital PDF (`bayside_clean.pdf`)** → `verified`, `math_verified: true`, `0.99` confidence.
-  2. **Scanned PNG (`southern_cross_scan.png`, rotated `-1.5°`, blurred)** → `verified`, `math_verified: true`, `0.99` confidence.
-  3. **Duplicate Invoice (`civic_fleet_original.pdf` → `civic_fleet_resubmitted.pdf`)** → second upload flagged `exact_file_duplicate`, `POTENTIAL_DUPLICATE` (critical), `needs_review`.
-  4. **Incorrect Grand Total (`apex_wrong_total.pdf`, printed `675.00` vs `500 + 50 = 550.00`)** → `math_verified: false`, `TOTAL_MATH_MISMATCH` (critical), `needs_review`.
-  5. **Incomplete Invoice (`missing_vendor_and_invnum.pdf`)** → AI returned `null` (did not fabricate vendor/invoice #), `MISSING_VENDOR_NAME`, `MISSING_INVOICE_NUMBER`, `needs_review`.
+### Actual results
+- **Backend tests (`pytest -v`):** **12 passed, 0 failed** (covering math checks, vendor/invoice normalization, duplicate detection, invalid/empty/spoofed/oversized upload rejection, path traversal protection, API key not leaking from `/api/health`, malformed AI JSON fallback, clearing fields to `null` via `PATCH`, resolving `review_required` when verified, and audit trail ordering).
+- **Frontend build (`npm run build`):** **Passed with 0 TypeScript or Vite errors.**
+- **Live Gemini API tests (`gemini-2.5-flash`, no mocks):** Ran 5 synthetic test invoices through `POST /api/invoices/upload` (full details in [docs/VERIFICATION_LOG.md](docs/VERIFICATION_LOG.md) and [docs/LIVE_TEST_REPORT.md](docs/LIVE_TEST_REPORT.md)):
+  1. **Clean PDF (`bayside_clean.pdf`)** — extracted all fields accurately, `math_verified: true`, `status: verified`, `0.99` confidence.
+  2. **Scanned PNG (`southern_cross_scan.png`, rotated `-1.5°` and slightly blurred)** — extracted all fields accurately, `math_verified: true`, `status: verified`, `0.99` confidence.
+  3. **Duplicate invoice (`civic_fleet_original.pdf` uploaded again as `civic_fleet_resubmitted.pdf`)** — second upload flagged `exact_file_duplicate`, `POTENTIAL_DUPLICATE`, and `needs_review`.
+  4. **Wrong grand total (`apex_wrong_total.pdf`, printed `675.00` instead of `500 + 50 = 550.00`)** — extracted `675.00`, recalculated `550.00`, flagged `TOTAL_MATH_MISMATCH`, and set `needs_review`.
+  5. **Incomplete invoice (`missing_vendor_and_invnum.pdf`)** — returned `null` for missing vendor name and invoice number instead of inventing them, raised `MISSING_VENDOR_NAME` and `MISSING_INVOICE_NUMBER`, and set `needs_review`.
 
-### Known Limitations
-- **No automated browser E2E run executed:** Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable in the test environment, so interactive visual walkthroughs must be run manually using the checklist in [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md).
-- **Synthetic test documents:** Live Gemini tests used generated PDFs/PNGs; real multi-page council vendor PDFs (complex tables, stamps, handwritten edits) should be tested before any real pilot.
-- **No authentication / ephemeral free hosting:** Prototype has no login/SSO and uses local SQLite + disk storage.
-
----
+### Current limitations
+- **No automated browser E2E run:** Chrome DevTools remote debugging was unavailable in this environment, so I could not record automated browser clicks or screenshots. Manual browser testing steps are listed in [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md).
+- **Synthetic test invoices:** The live Gemini tests used generated PDF and PNG invoices rather than messy real-world multi-page council vendor bills.
+- **No authentication / temporary free storage:** There is no login system yet, and the planned free Render deployment resets `/tmp` data when the backend sleeps or restarts.
 
 ## How I used AI tools
 
-I clearly distinguish three separate roles of AI in this project:
+I kept a clear line between using AI to help build the app, using AI inside the app, and plain code:
+- **Google Antigravity (coding assistant):** Helped scaffold the FastAPI and React code, write the `pytest` tests, run the live API checks, fix bugs (like Gemini rejecting `Dict[str, float]` / `additionalProperties` in `response_schema`, `PATCH` ignoring `null`, stale `review_required` flags, and missing keyboard accessibility), and organize the documentation.
+- **ChatGPT:** Used to review my progress summary and think through how to explain the project clearly.
+- **Google Gemini API (`gemini-2.5-flash` at runtime):** Used only inside `backend/app/services/extraction.py` to pull structured data out of uploaded invoices.
+- **No AI for decisions or math:** File checks, math recalculations, duplicate matching, and final approvals are all regular Python code and human actions.
 
-1. **AI-assisted development (Google Antigravity & ChatGPT):**
-   - **Google Antigravity** (coding agent) was used to scaffold the FastAPI + React codebase, implement endpoints and tests, execute live API checks, catch and fix bugs (e.g., Gemini `additionalProperties` rejection, `PATCH` `null` handling, stale `review_required` state), polish keyboard accessibility, and update documentation.
-   - **ChatGPT** was used to review progress summaries and refine problem framing/interview readiness (progress summary shared directly in conversation).
-   - No external transcript URLs are linked because no public share links exist. Key prompts, decisions, bugs, and human reviews are documented in [docs/AI_DEVELOPMENT_LOG.md](docs/AI_DEVELOPMENT_LOG.md).
-2. **Runtime AI extraction (Google Gemini API — `gemini-2.5-flash`):**
-   - Used *only* inside `backend/app/services/extraction.py` to turn uploaded PDF/image invoices into structured JSON with confidence scores and uncertain-field lists.
-3. **Deterministic verification & human decision-making (No AI):**
-   - All arithmetic recalculations (`verification.py`), duplicate checks (`duplicate.py`), file validation (`storage.py`), and final approvals/rejections are strictly non-AI code and human actions.
-
----
+Key prompts, bugs, and fixes are recorded in [docs/AI_DEVELOPMENT_LOG.md](docs/AI_DEVELOPMENT_LOG.md). There are no public transcript share links for these sessions.
 
 ## What I'd do next with more time
 
-1. **Authentication & Role-Based Access Control (RBAC):** Add council SSO (OIDC / Azure AD) with separate Clerk and Finance Manager approval roles.
-2. **Production Persistence & Private Storage:** Migrate SQLite to managed PostgreSQL and `backend/storage/` to an encrypted private object bucket (e.g., S3, GCS, or Cloudflare R2) with signed short-lived preview URLs.
-3. **PO / 3-Way Matching & Near-Duplicate Detection:** Match invoices against purchase orders and goods receipts, and flag same-vendor / same-amount / similar-date invoices even when invoice numbers differ.
-4. **Extraction Evaluation Harness:** Benchmark Gemini extraction accuracy across a larger labeled dataset of real-world messy, multi-page, and handwritten invoices.
-5. **Automated Browser E2E Tests & Monitoring:** Add Playwright E2E tests in CI, structured logging, error tracking, and API rate limiting.
-6. **Hardened Uploads & Config:** Stream chunked file uploads instead of reading entire files into memory before size checks, and add PDF sanitization/page-count limits.
+- Add proper login and role permissions (for example council SSO with clerk and manager roles) before using real invoices.
+- Move from SQLite and local disk storage to managed PostgreSQL and private cloud object storage (like S3, GCS, or Cloudflare R2) so data stays safe and persists across restarts.
+- Add purchase order matching and near-duplicate checks (same vendor, date, and amount even with a different invoice number).
+- Test extraction accuracy on a bigger set of real, multi-page, and handwritten invoices.
+- Add automated browser tests (for example Playwright) and basic monitoring/rate limiting.
+- Switch file uploads to streamed chunk reading instead of reading the whole file into memory before checking size.
 
----
+## Demo: link to 3–5 min video
 
-## Demo
+Pending — I will add the 3–5 minute demo video link here once it is recorded.
 
-- **Demo Video (3–5 minutes):** *[Placeholder — add video link once recorded]*
-- **Live Deployment:** *Not deployed yet.* The application currently runs locally only; a Render Blueprint (`render.yaml`) and step-by-step instructions are ready in [docs/RENDER_DEPLOYMENT_GUIDE.md](docs/RENDER_DEPLOYMENT_GUIDE.md) *(note: persistent disks on Render require a paid Starter Web Service, ~\$7.25/mo with a 1 GB disk; frontend Static Site is \$0/mo)*.
+*(The app is not deployed live yet; instructions for a free Render deployment are in [docs/RENDER_DEPLOYMENT_GUIDE.md](docs/RENDER_DEPLOYMENT_GUIDE.md).)*
 
----
+## Documentation
 
-## Documentation Index
-
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System architecture, data flow, API endpoints, and risk mitigations
-- [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) — Questions considered, assumptions made, and unresolved questions
-- [docs/AI_DEVELOPMENT_LOG.md](docs/AI_DEVELOPMENT_LOG.md) — AI development process, decisions, bugs fixed, and human review
-- [docs/VERIFICATION_LOG.md](docs/VERIFICATION_LOG.md) — Five live Gemini invoice verification scenarios
-- [docs/LIVE_TEST_REPORT.md](docs/LIVE_TEST_REPORT.md) — Initial live Gemini integration report & schema bug discovery
-- [docs/UI_UX_AUDIT.md](docs/UI_UX_AUDIT.md) — UI/UX & accessibility audit and improvements
-- [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) — Security audit, manual browser checklist, and deployment plan
-- [docs/RENDER_DEPLOYMENT_GUIDE.md](docs/RENDER_DEPLOYMENT_GUIDE.md) — Step-by-step Render Static Site + Web Service + Persistent Disk deployment guide
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — system design, API endpoints, and data flow
+- [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) — questions answered, assumptions, and open questions
+- [docs/AI_DEVELOPMENT_LOG.md](docs/AI_DEVELOPMENT_LOG.md) — AI tools used, decisions, and bugs fixed
+- [docs/VERIFICATION_LOG.md](docs/VERIFICATION_LOG.md) — results of the 5 live Gemini test cases
+- [docs/LIVE_TEST_REPORT.md](docs/LIVE_TEST_REPORT.md) — initial live Gemini test report and schema fix
+- [docs/UI_UX_AUDIT.md](docs/UI_UX_AUDIT.md) — UI and accessibility audit notes
+- [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) — security check and manual browser checklist
+- [docs/RENDER_DEPLOYMENT_GUIDE.md](docs/RENDER_DEPLOYMENT_GUIDE.md) — step-by-step free Render deployment guide

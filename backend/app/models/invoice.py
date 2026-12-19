@@ -57,7 +57,7 @@ class ExtractedInvoiceData(BaseModel):
     invoice_number: Optional[str] = None
     invoice_date: Optional[str] = None
     due_date: Optional[str] = None
-    currency: str = "AUD"
+    currency: str = "INR"
     subtotal: Optional[float] = None
     tax_amount: Optional[float] = None
     total_amount: Optional[float] = None
@@ -108,7 +108,7 @@ class InvoiceSummary(BaseModel):
     invoice_number: Optional[str] = None
     invoice_date: Optional[str] = None
     due_date: Optional[str] = None
-    currency: str = "AUD"
+    currency: str = "INR"
     total_amount: Optional[float] = None
     math_verified: bool = False
     duplicate_status: DuplicateStatus = DuplicateStatus.NOT_CHECKED

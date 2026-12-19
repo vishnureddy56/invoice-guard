@@ -42,7 +42,7 @@ def init_db() -> None:
                 invoice_number_normalized TEXT,
                 invoice_date TEXT,
                 due_date TEXT,
-                currency TEXT DEFAULT 'AUD',
+                currency TEXT DEFAULT 'INR',
 
                 subtotal REAL,
                 tax_amount REAL,

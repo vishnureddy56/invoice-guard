@@ -7,6 +7,7 @@ import type {
   InvoiceStatus,
   InvoiceUpdateRequest,
 } from "../../types/invoice";
+import { DEFAULT_CURRENCY, formatMoney } from "../../utils/currency";
 import { AuditHistoryList } from "./AuditHistoryList";
 import { ConfidenceIndicator } from "./ConfidenceIndicator";
 import { LineItemsTable } from "./LineItemsTable";
@@ -45,7 +46,7 @@ export function InvoiceEditorPanel({
   const [invoiceNumber, setInvoiceNumber] = useState(invoice.invoice_number ?? "");
   const [invoiceDate, setInvoiceDate] = useState(invoice.invoice_date ?? "");
   const [dueDate, setDueDate] = useState(invoice.due_date ?? "");
-  const [currency, setCurrency] = useState(invoice.currency ?? "AUD");
+  const [currency, setCurrency] = useState(invoice.currency || DEFAULT_CURRENCY);
   const [subtotal, setSubtotal] = useState(invoice.subtotal !== null ? String(invoice.subtotal) : "");
   const [taxAmount, setTaxAmount] = useState(
     invoice.tax_amount !== null ? String(invoice.tax_amount) : ""
@@ -62,7 +63,7 @@ export function InvoiceEditorPanel({
     setInvoiceNumber(invoice.invoice_number ?? "");
     setInvoiceDate(invoice.invoice_date ?? "");
     setDueDate(invoice.due_date ?? "");
-    setCurrency(invoice.currency ?? "AUD");
+    setCurrency(invoice.currency || DEFAULT_CURRENCY);
     setSubtotal(invoice.subtotal !== null ? String(invoice.subtotal) : "");
     setTaxAmount(invoice.tax_amount !== null ? String(invoice.tax_amount) : "");
     setTotalAmount(invoice.total_amount !== null ? String(invoice.total_amount) : "");
@@ -76,7 +77,7 @@ export function InvoiceEditorPanel({
     invoice_number: invoiceNumber.trim() || null,
     invoice_date: invoiceDate.trim() || null,
     due_date: dueDate.trim() || null,
-    currency: currency.trim() || "AUD",
+    currency: currency.trim().toUpperCase() || DEFAULT_CURRENCY,
     subtotal: toNumberOrNull(subtotal),
     tax_amount: toNumberOrNull(taxAmount),
     total_amount: toNumberOrNull(totalAmount),
@@ -232,8 +233,11 @@ export function InvoiceEditorPanel({
             step="0.01"
             value={subtotal}
             onChange={(e) => setSubtotal(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none"
           />
+          <div className="mt-1 text-[11px] tabular-nums text-slate-500">
+            {formatMoney(toNumberOrNull(subtotal), currency)}
+          </div>
         </div>
 
         <div>
@@ -246,8 +250,11 @@ export function InvoiceEditorPanel({
             step="0.01"
             value={taxAmount}
             onChange={(e) => setTaxAmount(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none"
           />
+          <div className="mt-1 text-[11px] tabular-nums text-slate-500">
+            {formatMoney(toNumberOrNull(taxAmount), currency)}
+          </div>
         </div>
 
         <div>
@@ -260,8 +267,11 @@ export function InvoiceEditorPanel({
             step="0.01"
             value={totalAmount}
             onChange={(e) => setTotalAmount(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none"
           />
+          <div className="mt-1 text-[11px] font-medium tabular-nums text-slate-700">
+            {formatMoney(toNumberOrNull(totalAmount), currency)}
+          </div>
         </div>
       </div>
 
@@ -269,22 +279,18 @@ export function InvoiceEditorPanel({
         <div>
           <span className="text-slate-500">Recalculated Subtotal:</span>{" "}
           <span className="font-semibold tabular-nums text-slate-900">
-            {invoice.calculated_subtotal !== null
-              ? `${currency} ${invoice.calculated_subtotal.toFixed(2)}`
-              : "—"}
+            {formatMoney(invoice.calculated_subtotal, currency)}
           </span>
         </div>
         <div>
           <span className="text-slate-500">Recalculated Total:</span>{" "}
           <span className="font-semibold tabular-nums text-slate-900">
-            {invoice.calculated_total !== null
-              ? `${currency} ${invoice.calculated_total.toFixed(2)}`
-              : "—"}
+            {formatMoney(invoice.calculated_total, currency)}
           </span>
         </div>
       </div>
 
-      <LineItemsTable items={lineItems} onChange={setLineItems} />
+      <LineItemsTable items={lineItems} currency={currency} onChange={setLineItems} />
 
       <div>
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">

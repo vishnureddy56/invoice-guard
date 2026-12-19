@@ -1,9 +1,11 @@
 import { Plus, Trash2 } from "lucide-react";
 import type { ExtractedLineItem } from "../../types/invoice";
+import { DEFAULT_CURRENCY, formatMoney } from "../../utils/currency";
 import { ConfidenceIndicator } from "./ConfidenceIndicator";
 
 interface LineItemsTableProps {
   items: ExtractedLineItem[];
+  currency?: string;
   onChange: (items: ExtractedLineItem[]) => void;
 }
 
@@ -13,7 +15,11 @@ function toNumberOrNull(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function LineItemsTable({ items, onChange }: LineItemsTableProps) {
+export function LineItemsTable({
+  items,
+  currency = DEFAULT_CURRENCY,
+  onChange,
+}: LineItemsTableProps) {
   const updateRow = (index: number, patch: Partial<ExtractedLineItem>) => {
     const next = items.map((item, idx) => (idx === index ? { ...item, ...patch } : item));
     onChange(next);
@@ -122,8 +128,12 @@ export function LineItemsTable({ items, onChange }: LineItemsTableProps) {
                         }`}
                       />
                       {hasMismatch && expectedTotal !== null ? (
-                        <div className="mt-1 text-right text-[10px] font-medium text-amber-800">
-                          Calc: {expectedTotal.toFixed(2)}
+                        <div className="mt-1 text-right text-[10px] font-medium tabular-nums text-amber-800">
+                          Calc: {formatMoney(expectedTotal, currency)}
+                        </div>
+                      ) : item.line_total !== null ? (
+                        <div className="mt-1 text-right text-[10px] tabular-nums text-slate-500">
+                          {formatMoney(item.line_total, currency)}
                         </div>
                       ) : null}
                     </td>

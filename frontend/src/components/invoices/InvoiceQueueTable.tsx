@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, FileText } from "lucide-react";
 import type { InvoiceSummary } from "../../types/invoice";
+import { formatMoney } from "../../utils/currency";
 import { EmptyState } from "../common/EmptyState";
 import { DuplicateStatusBadge, InvoiceStatusBadge } from "./StatusBadge";
 
@@ -10,11 +11,6 @@ interface InvoiceQueueTableProps {
   onClearFilters?: () => void;
   onUploadClick: () => void;
   onSelectInvoice: (invoiceId: string) => void;
-}
-
-function formatMoney(amount: number | null, currency: string): string {
-  if (amount === null || amount === undefined) return "—";
-  return `${currency} ${amount.toFixed(2)}`;
 }
 
 export function InvoiceQueueTable({

@@ -22,7 +22,7 @@ This document separates **(1) questions answered by the design**, **(2) working 
 
 1. **Local Prototype Persistence (`SQLite` + `backend/storage/`):** Keeps local setup zero-dependency and easy to inspect/defend in an interview while still enforcing private storage outside public static directories. Production would use managed PostgreSQL and encrypted private object storage (S3/GCS/R2).
 2. **No Authentication in Prototype Scope:** Adding full SSO/RBAC before proving the extraction and verification workflow would add complexity unrelated to the core problem. Only **synthetic demonstration invoices** should be uploaded until authentication is added.
-3. **Default Currency & Tolerance (`AUD`, `0.02`):** Reasonable defaults for a city council AP prototype; `currency` is stored per invoice and both `MATH_TOLERANCE` and `CONFIDENCE_REVIEW_THRESHOLD` are configurable via `.env`.
+3. **Default Currency & Tolerance (`INR`, `0.02`):** Default currency is Indian Rupee (`INR` / `₹`, formatted with Indian digit grouping like `₹1,00,000.00`). If an invoice explicitly specifies another currency (e.g., `USD`, `EUR`, `GBP`, `AUD`), that currency code is preserved and displayed without automatic currency conversion. `MATH_TOLERANCE` and `CONFIDENCE_REVIEW_THRESHOLD` are configurable via `.env`.
 4. **Simple Frontend State (`useState` + `fetch`):** Avoids unnecessary libraries (Redux, React Query, React Hook Form) so the code remains clean, modular, and easy to understand and maintain.
 5. **15 MB Upload Limit:** Accommodates high-resolution multi-page scanned PDFs while preventing unbounded disk growth in a prototype.
 

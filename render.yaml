@@ -1,31 +1,24 @@
-# InvoiceGuard Render Blueprint
+# InvoiceGuard Render Blueprint (FREE Tier Only — $0/month)
 #
-# COST WARNING:
-# Render persistent disks require a PAID Web Service plan (Free Web Services
-# have an ephemeral filesystem and cannot attach disks).
-#   - Backend Web Service (starter, 0.5 CPU / 512 MB RAM): $7.00 / month
-#   - Persistent Disk (1 GB at $0.25/GB/month):            $0.25 / month
-#   - Frontend Static Site:                                $0.00 / month
-#   - Total minimum estimated cost:                        $7.25 / month
-#
-# Do NOT apply this Blueprint unless you approve the paid Starter plan + disk.
-# See docs/RENDER_DEPLOYMENT_GUIDE.md for the $0/mo ephemeral-demo alternative.
+# NOTE:
+# Render Free Web Services use an EPHEMERAL filesystem:
+#   - SQLite database (/tmp/invoiceguard.db) and uploaded files (/tmp/storage)
+#     are TEMPORARY and reset whenever the service sleeps, restarts, or redeploys.
+#   - Free Web Services spin down after ~15 minutes of inactivity (~30-50s cold start).
+#   - No paid plans, paid instances, or persistent disks are configured here.
+#   - Prototype has NO authentication: use synthetic demonstration invoices only.
 
 services:
-  # 1. FastAPI Backend Web Service (with persistent disk for SQLite + private uploads)
+  # 1. FastAPI Backend — Render Free Web Service ($0/mo)
   - type: web
     name: invoiceguard-api
     runtime: python
-    plan: starter
+    plan: free
     region: oregon
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
-    disk:
-      name: invoiceguard-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
@@ -35,10 +28,11 @@ services:
         value: "false"
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
+      # Temporary ephemeral storage (resets on sleep/restart/redeploy)
       - key: DATABASE_PATH
-        value: /var/data/invoiceguard.db
+        value: /tmp/invoiceguard.db
       - key: PRIVATE_STORAGE_DIR
-        value: /var/data/storage
+        value: /tmp/storage
       - key: MAX_UPLOAD_SIZE_MB
         value: "15"
       - key: CONFIDENCE_REVIEW_THRESHOLD
@@ -52,7 +46,7 @@ services:
       - key: CORS_ORIGINS
         sync: false
 
-  # 2. React + Vite Frontend Static Site (Free tier)
+  # 2. React + Vite Frontend — Render Free Static Site ($0/mo)
   - type: web
     name: invoiceguard-web
     runtime: static

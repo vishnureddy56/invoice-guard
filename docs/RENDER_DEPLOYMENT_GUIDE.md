@@ -2,23 +2,21 @@
 
 This guide explains how to deploy **InvoiceGuard** (`https://github.com/vishnureddy56/invoice-guard`) to **Render** using:
 - **Frontend:** React + Vite → **Render Static Site** (`$0/mo` Free tier)
-- **Backend:** Python + FastAPI → **Render Web Service** (SQLite + private uploads on a **Persistent Disk**)
+- **Backend:** Python + FastAPI → **Render Free Web Service** (`$0/mo`, ephemeral `/tmp` storage for SQLite + private uploads)
 - **AI:** Google Gemini API (`GEMINI_API_KEY` stored only in backend environment variables)
 
-> **Important Security Warning:** This prototype currently has **no user authentication or role-based access control (RBAC)**. Deploy it **only for demonstration using synthetic invoices**. Do **not** upload real or confidential city council vendor invoices.
+> **Important Security & Data Warning:** This prototype currently has **no user authentication or role-based access control (RBAC)** and uses **temporary ephemeral storage**. Deploy it **only for demonstration using synthetic invoices**. Do **not** upload real or confidential city council vendor invoices.
 
 ---
 
-## 1. Free vs. Paid Limitations & Estimated Cost
+## 1. Free-Tier Architecture & Limitations
 
-On Render, **Persistent Disks cannot be attached to Free Web Services**.
+`render.yaml` is configured strictly for **Render Free services only ($0/month)** — no paid plans, paid instances, or persistent disks.
 
-| Option | Backend Compute | Persistent Disk | Frontend Static Site | Estimated Cost | Behavior |
+| Option | Backend Compute | Storage | Frontend Static Site | Estimated Cost | Behavior |
 | --- | --- | --- | --- | --- | --- |
-| **Persistent Disk (Configured in `render.yaml`)** | Starter (`0.5 CPU / 512 MB RAM`, always-on): **$7.00/mo** | `1 GB` (`$0.25/GB/mo`): **$0.25/mo** (`10 GB` = `$2.50/mo`) | Free Static Site: **$0.00/mo** | **$7.25 / month** (1 GB disk) | SQLite DB and uploaded PDFs/images **persist** across restarts and redeploys; no cold starts. |
-| **Zero-Cost Demo Alternative** | Free Web Service: **$0.00/mo** | *Not supported* (ephemeral filesystem) | Free Static Site: **$0.00/mo** | **$0.00 / month** | Sleeps after 15 min idle (~30–50s cold start); SQLite DB and uploaded files **reset** on sleep/restart. |
-
-Do **not** select the Starter plan or attach a disk unless you approve the paid billing on your Render account.
+| **Current `render.yaml` (Free Demo)** | Free Web Service: **$0.00/mo** | Temporary `/tmp/invoiceguard.db` & `/tmp/storage` (ephemeral) | Free Static Site: **$0.00/mo** | **$0.00 / month** | Sleeps after ~15 min idle (~30–50s cold start); SQLite DB and uploaded files **reset** on sleep, restart, or redeploy. |
+| **Optional Future Upgrade (Not Enabled)** | Starter (`0.5 CPU / 512 MB RAM`): **$7.00/mo** | Persistent Disk (`1 GB` at `$0.25/GB/mo`): **$0.25/mo** | Free Static Site: **$0.00/mo** | **$7.25 / month** | Always-on; DB and uploads persist across restarts/redeploys. |
 
 ---
 
@@ -35,14 +33,14 @@ Do **not** select the Starter plan or attach a disk unless you approve the paid 
 
 1. Log in to the Render Dashboard and click **New + → Blueprint**.
 2. Connect your GitHub account and select **`vishnureddy56/invoice-guard`** (`main` branch).
-3. Render detects [`render.yaml`](../render.yaml) and shows two services:
-   - `invoiceguard-api` (Python Web Service, Starter plan + 1 GB disk at `/var/data`)
-   - `invoiceguard-web` (Static Site, Free tier)
+3. Render detects [`render.yaml`](../render.yaml) and shows two **free** services:
+   - `invoiceguard-api` (Python Web Service, **Free** plan, temporary `/tmp` storage)
+   - `invoiceguard-web` (Static Site, **Free** tier)
 4. When prompted for `sync: false` environment variables:
    - **`invoiceguard-api` → `GEMINI_API_KEY`**: Paste your Gemini API key (keep secret).
    - **`invoiceguard-api` → `CORS_ORIGINS`**: Temporarily enter `https://invoiceguard-web.onrender.com` (you will update it to the **exact** generated frontend URL after step 6).
    - **`invoiceguard-web` → `VITE_API_BASE_URL`**: Temporarily enter `https://invoiceguard-api.onrender.com` (you will update it to the **exact** generated backend URL after step 6).
-5. Review the estimated monthly cost (**\$7.25/mo** for Starter + 1 GB disk) and click **Apply** *only if you approve the paid backend plan*.
+5. Confirm both services show **`Free` (`$0/mo`)** with **no persistent disk**, then click **Apply**.
 6. Wait for both deploys to finish, then confirm the **exact** URLs assigned by Render:
    - If either URL differs from what you typed in step 4:
      - Update **`invoiceguard-api` → `CORS_ORIGINS`** to the exact frontend URL (no trailing slash needed; backend strips trailing slashes automatically).
@@ -60,8 +58,7 @@ Do **not** select the Starter plan or attach a disk unless you approve the paid 
 - **Build Command:** `pip install -r requirements.txt`
 - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 - **Health Check Path:** `/api/health`
-- **Instance Type:** `Starter` (\$7/mo) if attaching a disk *(or `Free` \$0/mo for ephemeral demo without disk)*
-- **Persistent Disk (Starter+ only):** Name `invoiceguard-data`, Mount Path `/var/data`, Size `1 GB` (\$0.25/mo)
+- **Instance Type:** `Free` (**\$0/mo**, ephemeral filesystem — **do not** attach a persistent disk)
 - **Environment Variables:**
 
 | Variable | Value | Notes |
@@ -71,8 +68,8 @@ Do **not** select the Starter plan or attach a disk unless you approve the paid 
 | `DEBUG` | `false` | Production safety |
 | `GEMINI_API_KEY` | *(your key)* | Secret — backend only |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Configurable |
-| `DATABASE_PATH` | `/var/data/invoiceguard.db` | Persistent disk *(use `./invoiceguard.db` on Free ephemeral)* |
-| `PRIVATE_STORAGE_DIR` | `/var/data/storage` | Persistent disk *(use `./storage` on Free ephemeral)* |
+| `DATABASE_PATH` | `/tmp/invoiceguard.db` | Temporary ephemeral SQLite DB |
+| `PRIVATE_STORAGE_DIR` | `/tmp/storage` | Temporary ephemeral upload dir |
 | `CORS_ORIGINS` | `https://<your-frontend>.onrender.com` | Exact frontend origin (no `*`) |
 | `MAX_UPLOAD_SIZE_MB` | `15` | Upload cap |
 | `CONFIDENCE_REVIEW_THRESHOLD` | `0.80` | Confidence threshold for review flag |
@@ -104,7 +101,7 @@ Do **not** select the Starter plan or attach a disk unless you approve the paid 
 2. **Frontend loads & connects:** Open `https://<your-frontend>.onrender.com` and verify top-bar pills show **`API Connected`** and **`Model: gemini-2.5-flash`**.
 3. **Upload a synthetic clean invoice PDF:** Confirm extraction succeeds, `math_verified` is green, and PDF preview renders in the left pane.
 4. **Upload a synthetic duplicate & math-error invoice:** Confirm `POTENTIAL_DUPLICATE` / `TOTAL_MATH_MISMATCH` flags appear, edit the total, click **Save & Re-Verify**, and inspect **Audit Trail**.
-5. **Persistence check (paid disk only):** Restart `invoiceguard-api` from the Render Dashboard (**Manual Deploy → Restart service**), reload the frontend, and confirm uploaded invoices and PDF previews are still present.
+5. **Ephemeral behavior note (Free tier):** On Render Free Web Service, restarting or letting the service spin down clears `/tmp/invoiceguard.db` and `/tmp/storage`. This is expected for the zero-cost demo.
 6. **Private storage check:** Confirm `https://<your-backend>.onrender.com/storage/...` returns `404 Not Found` (files are never mounted publicly).
 
 ---

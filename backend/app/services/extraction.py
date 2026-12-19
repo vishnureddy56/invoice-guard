@@ -20,6 +20,7 @@ Rules:
 - List any ambiguous, partially obscured, or low-clarity field names in `uncertain_fields`.
 - Provide a confidence score between 0.0 and 1.0 for each key field in `field_confidences`.
 - Use ISO-8601 dates (YYYY-MM-DD) when dates are present and unambiguous.
+- If a currency is explicitly stated on the invoice (for example USD, EUR, GBP, AUD, or INR / ₹), return its 3-letter ISO-4217 currency code without converting any amounts. If no currency is stated, default to "INR".
 - Return valid JSON matching the requested schema.
 """.strip()
 
@@ -42,7 +43,7 @@ class _GeminiInvoiceSchema(BaseModel):
     invoice_number: Optional[str] = None
     invoice_date: Optional[str] = None
     due_date: Optional[str] = None
-    currency: str = "AUD"
+    currency: str = "INR"
     subtotal: Optional[float] = None
     tax_amount: Optional[float] = None
     total_amount: Optional[float] = None
@@ -93,7 +94,7 @@ def extract_invoice_with_gemini(file_path: Path, mime_type: str) -> ExtractedInv
             invoice_number=parsed.invoice_number,
             invoice_date=parsed.invoice_date,
             due_date=parsed.due_date,
-            currency=parsed.currency,
+            currency=(parsed.currency or "INR").strip().upper(),
             subtotal=parsed.subtotal,
             tax_amount=parsed.tax_amount,
             total_amount=parsed.total_amount,
