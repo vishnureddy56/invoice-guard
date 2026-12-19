@@ -165,7 +165,7 @@ I kept notes on prompts, decisions, and bugs fixed in [docs/AI_DEVELOPMENT_LOG.m
 
 ## Demo: link to 3–5 min video
 
-Pending — I will add the link here once I record the 3–5 minute walkthrough.
+- Demo Video (Google Drive): https://drive.google.com/file/d/1KNmIX4hIYIZOEvaynTbUS4Yz2D77Te86/view?usp=sharing
 
 Live deployment links (free-tier demo, synthetic invoices only):
 - Frontend: https://invoiceguard-web-168f.onrender.com
