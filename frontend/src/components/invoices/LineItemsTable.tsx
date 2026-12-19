@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from "lucide-react";
 import type { ExtractedLineItem } from "../../types/invoice";
+import { ConfidenceIndicator } from "./ConfidenceIndicator";
 
 interface LineItemsTableProps {
   items: ExtractedLineItem[];
@@ -62,56 +63,84 @@ export function LineItemsTable({ items, onChange }: LineItemsTableProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 bg-white">
-              {items.map((item, idx) => (
-                <tr key={idx}>
-                  <td className="px-2 py-1.5">
-                    <input
-                      type="text"
-                      value={item.description ?? ""}
-                      onChange={(e) => updateRow(idx, { description: e.target.value })}
-                      placeholder="Item description"
-                      className="w-full rounded border border-slate-200 px-2 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <input
-                      type="number"
-                      step="any"
-                      value={item.quantity ?? ""}
-                      onChange={(e) => updateRow(idx, { quantity: toNumberOrNull(e.target.value) })}
-                      className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={item.unit_price ?? ""}
-                      onChange={(e) => updateRow(idx, { unit_price: toNumberOrNull(e.target.value) })}
-                      className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={item.line_total ?? ""}
-                      onChange={(e) => updateRow(idx, { line_total: toNumberOrNull(e.target.value) })}
-                      className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-2 py-1.5 text-center">
-                    <button
-                      type="button"
-                      onClick={() => removeRow(idx)}
-                      title="Remove line item"
-                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((item, idx) => {
+                const expectedTotal =
+                  item.quantity !== null && item.unit_price !== null
+                    ? Number((item.quantity * item.unit_price).toFixed(2))
+                    : null;
+                const hasMismatch =
+                  expectedTotal !== null &&
+                  item.line_total !== null &&
+                  Math.abs(expectedTotal - item.line_total) > 0.02;
+
+                return (
+                  <tr key={idx} className={hasMismatch ? "bg-amber-50/60" : undefined}>
+                    <td className="px-2 py-1.5">
+                      <input
+                        type="text"
+                        aria-label={`Line ${idx + 1} description`}
+                        value={item.description ?? ""}
+                        onChange={(e) => updateRow(idx, { description: e.target.value })}
+                        placeholder="Item description"
+                        className="w-full rounded border border-slate-200 px-2 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                      {item.confidence > 0 && item.confidence < 1 ? (
+                        <div className="mt-1">
+                          <ConfidenceIndicator score={item.confidence} />
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-1.5 align-top">
+                      <input
+                        type="number"
+                        aria-label={`Line ${idx + 1} quantity`}
+                        step="any"
+                        value={item.quantity ?? ""}
+                        onChange={(e) => updateRow(idx, { quantity: toNumberOrNull(e.target.value) })}
+                        className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="px-2 py-1.5 align-top">
+                      <input
+                        type="number"
+                        aria-label={`Line ${idx + 1} unit price`}
+                        step="0.01"
+                        value={item.unit_price ?? ""}
+                        onChange={(e) => updateRow(idx, { unit_price: toNumberOrNull(e.target.value) })}
+                        className="w-full rounded border border-slate-200 px-2 py-1 text-right text-xs tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="px-2 py-1.5 align-top">
+                      <input
+                        type="number"
+                        aria-label={`Line ${idx + 1} line total`}
+                        step="0.01"
+                        value={item.line_total ?? ""}
+                        onChange={(e) => updateRow(idx, { line_total: toNumberOrNull(e.target.value) })}
+                        className={`w-full rounded border px-2 py-1 text-right text-xs tabular-nums text-slate-900 focus:border-indigo-500 focus:outline-none ${
+                          hasMismatch ? "border-amber-400 bg-white" : "border-slate-200"
+                        }`}
+                      />
+                      {hasMismatch && expectedTotal !== null ? (
+                        <div className="mt-1 text-right text-[10px] font-medium text-amber-800">
+                          Calc: {expectedTotal.toFixed(2)}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-1.5 text-center align-top">
+                      <button
+                        type="button"
+                        aria-label={`Remove line ${idx + 1}`}
+                        onClick={() => removeRow(idx)}
+                        title="Remove line item"
+                        className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

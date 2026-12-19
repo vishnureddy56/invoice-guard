@@ -57,7 +57,7 @@ async def validate_and_store_upload(file: UploadFile) -> Tuple[str, str, str, in
 
     if size_bytes > settings.max_upload_bytes:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
         )
 

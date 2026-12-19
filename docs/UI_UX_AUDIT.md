@@ -17,19 +17,26 @@
    - Duplicate invoices showed a `Potential Duplicate` / `Exact File Duplicate` badge and flag, but provided no quick action to jump directly to the matched original invoice (`duplicate_of_invoice_id`).
 5. **Missing Action Confirmation Feedback (`UploadPage.tsx`):**
    - Saving edits, marking verified, rejecting, or re-extracting updated the UI silently without a clear confirmation banner.
+6. **Hidden Vendor Address Field (`InvoiceEditorPanel.tsx`):**
+   - `vendor_address` was extracted by Gemini, stored in SQLite, and supported in `PATCH`, but was missing from the editor UI.
+7. **No Per-Row Math Check Hint (`LineItemsTable.tsx`):**
+   - Clerks could not immediately see which line item had a `qty × unit_price != line_total` mismatch or its row confidence score without cross-referencing the flags list.
 
 ---
 
 ## 2. Components Improved
 
-- **[UploadDropzone.tsx](file:///c:/Users/vishn/OneDrive/SMARTDOCS/frontend/src/components/invoices/UploadDropzone.tsx):** Added `role="button"`, `tabIndex`, `aria-label`, `Enter`/`Space` keyboard activation, and `focus-visible:ring-2` styling.
-- **[InvoiceQueueTable.tsx](file:///c:/Users/vishn/OneDrive/SMARTDOCS/frontend/src/components/invoices/InvoiceQueueTable.tsx) & [QueuePage.tsx](file:///c:/Users/vishn/OneDrive/SMARTDOCS/frontend/src/pages/QueuePage.tsx):**
+- **[UploadDropzone.tsx](../frontend/src/components/invoices/UploadDropzone.tsx):** Added `role="button"`, `tabIndex`, `aria-label`, `Enter`/`Space` keyboard activation, and `focus-visible:ring-2` styling.
+- **[InvoiceQueueTable.tsx](../frontend/src/components/invoices/InvoiceQueueTable.tsx) & [QueuePage.tsx](../frontend/src/pages/QueuePage.tsx):**
   - Added keyboard row navigation (`tabIndex={0}`, `Enter`/`Space`, `focus-visible:bg-indigo-50/60`) and `tabular-nums` on monetary totals.
   - Added a dedicated `"No invoices match your current filters"` empty state with a `"Clear Filters"` action when filters/search are active.
-- **[InvoiceEditorPanel.tsx](file:///c:/Users/vishn/OneDrive/SMARTDOCS/frontend/src/components/invoices/InvoiceEditorPanel.tsx):**
+- **[InvoiceEditorPanel.tsx](../frontend/src/components/invoices/InvoiceEditorPanel.tsx):**
+  - Added **Vendor Address** input + `ConfidenceIndicator` and wired it into `PATCH` saves.
   - Added a rose **Duplicate Alert** callout displaying the matched invoice ID prefix and a **View Original** button (`onInspectDuplicate`) when `duplicate_of_invoice_id` is present.
   - Added `tabular-nums` to recalculated subtotal and total values.
-- **[UploadPage.tsx](file:///c:/Users/vishn/OneDrive/SMARTDOCS/frontend/src/pages/UploadPage.tsx) & [App.tsx](file:///c:/Users/vishn/OneDrive/SMARTDOCS/frontend/src/App.tsx):**
+- **[LineItemsTable.tsx](../frontend/src/components/invoices/LineItemsTable.tsx):**
+  - Added inline `aria-label` attributes, `tabular-nums` alignment, row-level `ConfidenceIndicator` (when `< 100%`), and amber mismatch highlight with `Calc: X.XX` hint when `qty × unit_price` differs from `line_total`.
+- **[UploadPage.tsx](../frontend/src/pages/UploadPage.tsx) & [App.tsx](../frontend/src/App.tsx):**
   - Added a clear emerald confirmation banner (`statusMessage`) after Upload, Save & Re-Verify, Mark Verified, Reject, and Re-Extract actions, and wired `onInspectDuplicate` to open the original invoice.
 
 ---

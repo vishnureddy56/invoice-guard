@@ -41,6 +41,7 @@ export function InvoiceEditorPanel({
 }: InvoiceEditorPanelProps) {
   const [vendorName, setVendorName] = useState(invoice.vendor_name ?? "");
   const [vendorAbn, setVendorAbn] = useState(invoice.vendor_abn_or_tax_id ?? "");
+  const [vendorAddress, setVendorAddress] = useState(invoice.vendor_address ?? "");
   const [invoiceNumber, setInvoiceNumber] = useState(invoice.invoice_number ?? "");
   const [invoiceDate, setInvoiceDate] = useState(invoice.invoice_date ?? "");
   const [dueDate, setDueDate] = useState(invoice.due_date ?? "");
@@ -57,6 +58,7 @@ export function InvoiceEditorPanel({
   useEffect(() => {
     setVendorName(invoice.vendor_name ?? "");
     setVendorAbn(invoice.vendor_abn_or_tax_id ?? "");
+    setVendorAddress(invoice.vendor_address ?? "");
     setInvoiceNumber(invoice.invoice_number ?? "");
     setInvoiceDate(invoice.invoice_date ?? "");
     setDueDate(invoice.due_date ?? "");
@@ -70,6 +72,7 @@ export function InvoiceEditorPanel({
   const buildPayload = (statusOverride?: InvoiceStatus): InvoiceUpdateRequest => ({
     vendor_name: vendorName.trim() || null,
     vendor_abn_or_tax_id: vendorAbn.trim() || null,
+    vendor_address: vendorAddress.trim() || null,
     invoice_number: invoiceNumber.trim() || null,
     invoice_date: invoiceDate.trim() || null,
     due_date: dueDate.trim() || null,
@@ -149,6 +152,20 @@ export function InvoiceEditorPanel({
             value={vendorAbn}
             onChange={(e) => setVendorAbn(e.target.value)}
             className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <div className="mb-1 flex items-center justify-between">
+            <label className="text-xs font-medium text-slate-600">Vendor Address</label>
+            <ConfidenceIndicator score={conf.vendor_address} />
+          </div>
+          <input
+            type="text"
+            value={vendorAddress}
+            onChange={(e) => setVendorAddress(e.target.value)}
+            placeholder="Not extracted"
+            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
           />
         </div>
 

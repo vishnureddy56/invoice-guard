@@ -25,7 +25,7 @@
 ### Bug: `additionalProperties is not supported in the Gemini API`
 - **Problem:** On initial live upload, all 5 invoices failed extraction with `Gemini extraction failed: additionalProperties is not supported in the Gemini API.` (and were safely preserved in `backend/storage/` with `status: extraction_failed`).
 - **Root Cause:** `ExtractedInvoiceData` used `field_confidences: Dict[str, float]`, which causes Pydantic JSON Schema generation to emit `additionalProperties`, which Gemini's `response_schema` rejects.
-- **Fix Implemented:** In [extraction.py](file:///c:/Users/vishn/OneDrive/SMARTDOCS/backend/app/services/extraction.py), added an internal `_GeminiInvoiceSchema` using `field_confidences: List[_GeminiFieldConfidence]` (`field_name`, `confidence`) for the Gemini API call, then mapped it back to `ExtractedInvoiceData.field_confidences` (`Dict[str, float]`) so all downstream verification, database storage, and frontend contracts remained unchanged.
+- **Fix Implemented:** In [extraction.py](../backend/app/services/extraction.py), added an internal `_GeminiInvoiceSchema` using `field_confidences: List[_GeminiFieldConfidence]` (`field_name`, `confidence`) for the Gemini API call, then mapped it back to `ExtractedInvoiceData.field_confidences` (`Dict[str, float]`) so all downstream verification, database storage, and frontend contracts remained unchanged.
 - **Post-Fix Verification:** Re-ran all 5 invoices via `POST /api/invoices/{id}/re-extract` against the live Gemini API, then ran `pytest -v` (**12 passed in 2.34s**) and `npm run build` (**0 errors in 2.32s**).
 
 ---
