@@ -9,8 +9,7 @@ from app.config import get_settings
 
 
 def _get_db_path() -> Path:
-    settings = get_settings()
-    return Path(settings.database_path).resolve()
+    return get_settings().database_file_path
 
 
 def init_db() -> None:

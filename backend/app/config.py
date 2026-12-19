@@ -37,12 +37,27 @@ class Settings(BaseSettings):
     math_tolerance: float = 0.02
 
     @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() == "production"
+
+    @property
     def cors_origin_list(self) -> List[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
+        if self.is_production and "*" in origins:
+            raise ValueError("Wildcard '*' CORS_ORIGINS is not allowed in production.")
+        return origins
 
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def database_file_path(self) -> Path:
+        return Path(self.database_path).resolve()
 
     @property
     def storage_path(self) -> Path:

@@ -1,0 +1,79 @@
+# InvoiceGuard Render Blueprint
+#
+# COST WARNING:
+# Render persistent disks require a PAID Web Service plan (Free Web Services
+# have an ephemeral filesystem and cannot attach disks).
+#   - Backend Web Service (starter, 0.5 CPU / 512 MB RAM): $7.00 / month
+#   - Persistent Disk (1 GB at $0.25/GB/month):            $0.25 / month
+#   - Frontend Static Site:                                $0.00 / month
+#   - Total minimum estimated cost:                        $7.25 / month
+#
+# Do NOT apply this Blueprint unless you approve the paid Starter plan + disk.
+# See docs/RENDER_DEPLOYMENT_GUIDE.md for the $0/mo ephemeral-demo alternative.
+
+services:
+  # 1. FastAPI Backend Web Service (with persistent disk for SQLite + private uploads)
+  - type: web
+    name: invoiceguard-api
+    runtime: python
+    plan: starter
+    region: oregon
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    disk:
+      name: invoiceguard-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: DATABASE_PATH
+        value: /var/data/invoiceguard.db
+      - key: PRIVATE_STORAGE_DIR
+        value: /var/data/storage
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "15"
+      - key: CONFIDENCE_REVIEW_THRESHOLD
+        value: "0.80"
+      - key: MATH_TOLERANCE
+        value: "0.02"
+      # Enter manually in Render Dashboard (never commit secrets):
+      - key: GEMINI_API_KEY
+        sync: false
+      # Set to exact deployed frontend URL, e.g. https://invoiceguard-web.onrender.com
+      - key: CORS_ORIGINS
+        sync: false
+
+  # 2. React + Vite Frontend Static Site (Free tier)
+  - type: web
+    name: invoiceguard-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+    envVars:
+      # Set to exact deployed backend HTTPS URL, e.g. https://invoiceguard-api.onrender.com
+      - key: VITE_API_BASE_URL
+        sync: false

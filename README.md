@@ -191,7 +191,7 @@ I clearly distinguish three separate roles of AI in this project:
 ## Demo
 
 - **Demo Video (3–5 minutes):** *[Placeholder — add video link once recorded]*
-- **Live Deployment:** *Not deployed yet.* The application currently runs locally only; see [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) for the proposed free-tier deployment plan (Vercel + Render) and limitations.
+- **Live Deployment:** *Not deployed yet.* The application currently runs locally only; a Render Blueprint (`render.yaml`) and step-by-step instructions are ready in [docs/RENDER_DEPLOYMENT_GUIDE.md](docs/RENDER_DEPLOYMENT_GUIDE.md) *(note: persistent disks on Render require a paid Starter Web Service, ~\$7.25/mo with a 1 GB disk; frontend Static Site is \$0/mo)*.
 
 ---
 
@@ -204,3 +204,4 @@ I clearly distinguish three separate roles of AI in this project:
 - [docs/LIVE_TEST_REPORT.md](docs/LIVE_TEST_REPORT.md) — Initial live Gemini integration report & schema bug discovery
 - [docs/UI_UX_AUDIT.md](docs/UI_UX_AUDIT.md) — UI/UX & accessibility audit and improvements
 - [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) — Security audit, manual browser checklist, and deployment plan
+- [docs/RENDER_DEPLOYMENT_GUIDE.md](docs/RENDER_DEPLOYMENT_GUIDE.md) — Step-by-step Render Static Site + Web Service + Persistent Disk deployment guide
